@@ -109,6 +109,7 @@ object Jalali {
 /** همه‌ی مخاطبین یک‌بار در حافظه بارگذاری می‌شوند تا نمایش نام‌ها آنی باشد. */
 object ContactNames {
     private var map: Map<String, String> = emptyMap()
+    private var loadedAt = 0L
     val version = androidx.compose.runtime.mutableIntStateOf(0)
 
     private fun key(a: String) = Fa.toLatin(a).filter { it.isDigit() }.takeLast(10)
@@ -119,8 +120,10 @@ object ContactNames {
         return map[key(a)]
     }
 
-    suspend fun load(ctx: Context) {
+    /** بارگذاری مخاطبان؛ اگر تازه بارگذاری شده باشد دوباره کوئری نمی‌گیرد (سرعت باز شدن برنامه). */
+    suspend fun load(ctx: Context, force: Boolean = false) {
         if (!ctx.has(Manifest.permission.READ_CONTACTS)) return
+        if (!force && map.isNotEmpty() && System.currentTimeMillis() - loadedAt < 60_000L) return
         val m = withContext(Dispatchers.IO) {
             val r = HashMap<String, String>()
             try {
@@ -139,6 +142,7 @@ object ContactNames {
             r
         }
         map = m
+        loadedAt = System.currentTimeMillis()
         version.intValue++
     }
 

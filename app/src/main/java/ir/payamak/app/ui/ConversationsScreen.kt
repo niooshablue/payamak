@@ -2,16 +2,21 @@ package ir.payamak.app.ui
 
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
@@ -80,15 +85,51 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
             Box(Modifier.weight(1f)) {
                 key(tab) {
                     val items = (when (tab) { 0 -> vm.conversations; 1 -> vm.archived; else -> vm.blocked }).collectAsLazyPagingItems()
-                    if (items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading && !sync.running) {
+                    val refresh = items.loadState.refresh
+                    if (items.itemCount == 0 && refresh is LoadState.Loading && !sync.running) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    } else if (items.itemCount == 0 && refresh is LoadState.NotLoading && !sync.running) {
                         EmptyState(
                             when (tab) { 0 -> Icons.Default.Forum; 1 -> Icons.Default.Archive; else -> Icons.Default.Shield },
                             when (tab) { 0 -> "هنوز پیامکی وجود ندارد"; 1 -> "گفتگوی بایگانی‌شده‌ای نیست"; else -> "پیامک مسدودشده‌ای نیست" }
                         )
                     } else {
-                        LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                        LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp)) {
                             items(count = items.itemCount, key = items.itemKey { it.threadKey }) { i ->
-                                items[i]?.let { row -> ConversationItem(row, onClick = { onOpen(row.threadKey, row.address) }, onLong = { selected = row }) }
+                                items[i]?.let { row ->
+                                    val archived = tab == 1
+                                    val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+                                        if (v == SwipeToDismissBoxValue.StartToEnd || v == SwipeToDismissBoxValue.EndToStart) {
+                                            scope.launch { Repo.setArchived(app, row.threadKey, !archived) }
+                                            true
+                                        } else false
+                                    })
+                                    SwipeToDismissBox(
+                                        state = dismiss,
+                                        enableDismissFromStartToEnd = tab != 2,
+                                        enableDismissFromEndToStart = tab != 2,
+                                        backgroundContent = {
+                                            Box(
+                                                Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp)
+                                                    .clip(RoundedCornerShape(20.dp))
+                                                    .background(if (archived) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Archive, null,
+                                                    Modifier.padding(16.dp),
+                                                    tint = if (archived) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                            }
+                                        }
+                                    ) {
+                                        ConversationItem(
+                                            row, unreadStyle = row.unread > 0,
+                                            onClick = { onOpen(row.threadKey, row.address) },
+                                            onLong = { selected = row }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -130,32 +171,50 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ConversationItem(row: ConversationRow, onClick: () -> Unit, onLong: () -> Unit) {
+fun ConversationItem(row: ConversationRow, unreadStyle: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
     val name = rememberContactName(row.address)
-    Row(
-        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = if (unreadStyle) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = if (unreadStyle) 2.dp else 0.dp
     ) {
-        Avatar(name)
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (row.pinned) { Icon(Icons.Default.PushPin, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(4.dp)) }
-                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (row.lastType == SmsType.SENT) {
-                    StatusIcon(row.lastStatus, 14.dp); Spacer(Modifier.width(4.dp))
-                    Text("شما: ", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+        Row(
+            Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Avatar(name)
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (row.pinned) { Icon(Icons.Default.PushPin, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(4.dp)) }
+                    Text(
+                        name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (unreadStyle) FontWeight.Bold else FontWeight.Normal
+                    )
                 }
-                Text(
-                    row.lastBody.replace('\n', ' ').ifBlank { "📷 پیام چندرسانه‌ای" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (row.lastType == SmsType.SENT) {
+                        StatusIcon(row.lastStatus, 14.dp); Spacer(Modifier.width(4.dp))
+                        Text("شما: ", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text(
+                        row.lastBody.replace('\n', ' ').ifBlank { "📷 پیام چندرسانه‌ای" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             }
-        }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(Jalali.smart(row.lastDate), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
-            if (row.unread > 0) Badge { Text(Fa.digits(row.unread.toString())) }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(Jalali.smart(row.lastDate), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+                if (row.unread > 0) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+                        Text(
+                            Fa.digits(row.unread.toString()),
+                            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                }
+            }
         }
     }
 }

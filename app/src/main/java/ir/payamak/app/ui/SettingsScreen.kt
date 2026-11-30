@@ -77,7 +77,7 @@ fun SettingsScreen(onReports: () -> Unit, onBlocklist: () -> Unit) {
                 }
             }
 
-            OutlinedCard(onClick = onReports, modifier = Modifier.fillMaxWidth()) {
+            if (s.showReportsNav) OutlinedCard(onClick = onReports, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Default.Assessment, null)
                     Column(Modifier.weight(1f)) {
@@ -129,7 +129,7 @@ fun SettingsScreen(onReports: () -> Unit, onBlocklist: () -> Unit) {
             Text("نمونه: پیامک شما با موفقیت ارسال شد.", style = MaterialTheme.typography.bodyLarge)
 
             Text("قالب ظاهری برنامه", style = MaterialTheme.typography.titleMedium)
-            val designs = listOf("کلاسیک", "iPhone 17", "Galaxy S26", "Ocean Pro", "Rose Gold")
+            val designs = listOf("کلاسیک", "iPhone 17", "Galaxy S26", "Ocean Pro", "Rose Gold", "متریال یو (سیستم)")
             designs.forEachIndexed { i, label ->
                 Card(Modifier.fillMaxWidth().selectable(selected = s.design == i, onClick = { scope.launch { app.settings.setDesign(i) } }),
                     colors = CardDefaults.cardColors(containerColor = if (s.design == i) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {

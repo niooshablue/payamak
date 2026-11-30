@@ -10,8 +10,14 @@ import android.os.Looper
 import android.provider.ContactsContract
 import android.telephony.SmsMessage
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -126,15 +132,27 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
     var countdown by remember { mutableIntStateOf(5) }
 
     val newestId = if (items.itemCount > 0) items.peek(0)?.id else null
+    val atBottom = listState.firstVisibleItemIndex == 0
+    var firstLoad by rememberSaveable { mutableStateOf(true) }
+    var scrollNext by remember { mutableStateOf(false) }
+    var seenId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(atBottom) { if (atBottom) seenId = newestId }
+    val hasNew = newestId != null && !atBottom && seenId != null && newestId != seenId
     LaunchedEffect(newestId) {
         if (newestId != null) {
-            listState.scrollToItem(0)
+            if (firstLoad || scrollNext || listState.firstVisibleItemIndex <= 1) {
+                listState.scrollToItem(0)
+                firstLoad = false
+                scrollNext = false
+                seenId = newestId
+            }
             withContext(Dispatchers.IO) { Repo.markRead(app, key) }
         }
     }
 
     fun sendNow(body: String) {
         if (!ctx.has(Manifest.permission.SEND_SMS)) { toast(ctx, "دسترسی ارسال پیامک داده نشده است"); return }
+        scrollNext = true
         app.scope.launch { try { SmsSender.send(app, addr, body, sub) } catch (e: Exception) { toast(ctx, "ارسال پیامک ناموفق بود") } }
     }
     fun doSend() {
@@ -233,6 +251,31 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                         }
                     }
                 }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !atBottom,
+                    enter = fadeIn() + scaleIn(initialScale = 0.8f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.8f),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
+                ) {
+                    Surface(
+                        onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 3.dp,
+                        shadowElevation = 3.dp
+                    ) {
+                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.KeyboardArrowDown, "رفتن به آخرین پیام‌ها", tint = MaterialTheme.colorScheme.primary)
+                            if (hasNew) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.align(Alignment.TopEnd).size(10.dp)
+                                ) {}
+                            }
+                        }
+                    }
+                }
             }
             if (searching) {
                 // در حالت جستجو نوار ارسال نمایش داده نمی‌شود
@@ -255,7 +298,10 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                                 placeholder = { Text("پیامک...") }, minLines = 2, maxLines = 6, shape = RoundedCornerShape(24.dp)
                             )
                             IconButton(onClick = { showSchedule = true }) { Icon(Icons.Default.AlarmAdd, "ارسال زمان‌دار") }
-                            FilledIconButton(onClick = ::doSend, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Filled.Send, "ارسال") }
+                            FilledIconButton(
+                                onClick = ::doSend, enabled = text.isNotBlank(), shape = CircleShape,
+                                modifier = Modifier.padding(start = 2.dp, bottom = 2.dp).size(52.dp)
+                            ) { Icon(Icons.AutoMirrored.Filled.Send, "ارسال") }
                         }
                         if (text.isNotEmpty()) {
                             val calc = remember(text) { try { SmsMessage.calculateLength(text, false) } catch (e: Exception) { intArrayOf(1, text.length, 0, 0) } }
