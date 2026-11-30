@@ -154,6 +154,28 @@ fun SettingsScreen(onReports: () -> Unit, onBlocklist: () -> Unit) {
             settingSwitch("نمایش گزارش‌ها در تنظیمات", s.showReportsNav) { v -> scope.launch { app.settings.setReportsNav(v) } }
             settingSwitch("تأخیر ۵ ثانیه‌ای پیش از ارسال پیامک", s.delayedSend) { v -> scope.launch { app.settings.setDelayedSend(v) } }
 
+            Text("حرکات کشیدن (Swipe)", style = MaterialTheme.typography.titleMedium)
+            Text("تعیین کنید کشیدن هر گفتگو به چپ یا راست چه کاری انجام دهد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            @Composable fun swipeRow(label: String, value: Int, update: (Int) -> Unit) {
+                var open by remember { mutableStateOf(false) }
+                val opts = listOf("بایگانی" to Icons.Default.Archive, "سنجاق‌کردن" to Icons.Default.PushPin, "غیرفعال" to Icons.Default.Block)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f))
+                    Box {
+                        OutlinedButton(onClick = { open = true }) {
+                            Icon(opts[value].second, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(opts[value].first)
+                        }
+                        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                            opts.forEachIndexed { i, (lbl, ic) ->
+                                DropdownMenuItem(text = { Text(lbl) }, leadingIcon = { Icon(ic, null, Modifier.size(18.dp)) }, onClick = { open = false; update(i) })
+                            }
+                        }
+                    }
+                }
+            }
+            swipeRow("کشیدن به چپ", s.swipeLeft) { v -> scope.launch { app.settings.setSwipeLeft(v) } }
+            swipeRow("کشیدن به راست", s.swipeRight) { v -> scope.launch { app.settings.setSwipeRight(v) } }
+
             OutlinedCard(onClick = onBlocklist, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Block, null); Spacer(Modifier.width(12.dp))

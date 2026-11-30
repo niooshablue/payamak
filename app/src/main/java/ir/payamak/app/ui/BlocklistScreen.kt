@@ -27,6 +27,7 @@ private fun kindLabel(k: Int) = when (k) {
     RuleKind.PREFIX -> "پیش‌شماره / سرشماره"
     RuleKind.REGEX -> "الگوی Regex روی شماره"
     RuleKind.BODY -> "عبارت در متن پیامک"
+    RuleKind.WHITELIST -> "لیست سفید (شماره دقیق)"
     else -> "الگوی Regex روی متن پیامک"
 }
 
@@ -35,6 +36,7 @@ private fun kindHint(k: Int) = when (k) {
     RuleKind.PREFIX -> "مثال: 3000 (همه‌ی شماره‌های شروع‌شونده با ۳۰۰۰)"
     RuleKind.REGEX -> "مثال: ^(\\+98|0)?3000\\d+$"
     RuleKind.BODY -> "مثال: لغو11"
+    RuleKind.WHITELIST -> "مثال: 09121234567"
     else -> "مثال: (تخفیف|حراج|جشنواره)"
 }
 
@@ -157,7 +159,7 @@ private fun RuleDialog(initial: BlockRule?, onDismiss: () -> Unit, onSave: (Bloc
         title = { Text(if (initial == null) "قانون جدید" else "ویرایش قانون") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(RuleKind.PREFIX, RuleKind.EXACT, RuleKind.REGEX, RuleKind.BODY, RuleKind.BODY_REGEX).forEach { k ->
+                listOf(RuleKind.PREFIX, RuleKind.EXACT, RuleKind.REGEX, RuleKind.BODY, RuleKind.BODY_REGEX, RuleKind.WHITELIST).forEach { k ->
                     Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = kind == k, onClick = { kind = k }); Text(kindLabel(k)) }
                 }
                 OutlinedTextField(pattern, { pattern = it }, label = { Text("الگو") }, singleLine = true, modifier = Modifier.fillMaxWidth(),

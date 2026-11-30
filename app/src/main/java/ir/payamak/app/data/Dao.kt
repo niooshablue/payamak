@@ -120,6 +120,9 @@ interface SmsDao {
     @Query("UPDATE sms SET status = :status, deliveredAt = :t WHERE id = :id")
     suspend fun markDelivered(id: Long, status: Int, t: Long)
 
+    @Query("UPDATE sms SET isBlocked = 0 WHERE normalized = :key AND isBlocked = 1")
+    suspend fun unblockThread(key: String)
+
     @Query("SELECT providerId FROM sms WHERE normalized = :key AND providerId IS NOT NULL")
     suspend fun providerIdsFor(key: String): List<Long>
 
@@ -220,6 +223,24 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+@Dao
+interface NoteDao {
+    @Query("SELECT * FROM message_notes WHERE smsId = :smsId")
+    fun watch(smsId: Long): Flow<MessageNote?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(n: MessageNote)
+
+    @Query("DELETE FROM message_notes WHERE smsId = :smsId")
+    suspend fun delete(smsId: Long)
+}
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `message_notes` (`smsId` INTEGER NOT NULL, `note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`smsId`))")
+    }
+}
+
 val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("DELETE FROM sms WHERE isMms = 1")
@@ -238,12 +259,13 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
 }
 
 @Database(
-    entities = [SmsEntity::class, Conv::class, ThreadPref::class, Template::class, BlockRule::class, ScheduledSms::class],
-    version = 3, exportSchema = false
+    entities = [SmsEntity::class, Conv::class, ThreadPref::class, Template::class, BlockRule::class, ScheduledSms::class, MessageNote::class],
+    version = 4, exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun smsDao(): SmsDao
     abstract fun extraDao(): ExtraDao
     abstract fun blockDao(): BlockDao
     abstract fun scheduledDao(): ScheduledDao
+    abstract fun noteDao(): NoteDao
 }

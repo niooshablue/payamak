@@ -27,6 +27,7 @@ import ir.payamak.app.data.ConversationRow
 import ir.payamak.app.data.SmsType
 import ir.payamak.app.sms.Fa
 import ir.payamak.app.sms.Jalali
+import ir.payamak.app.sms.Phone
 import android.widget.Toast
 import ir.payamak.app.sms.Repo
 import kotlinx.coroutines.launch
@@ -101,27 +102,53 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
                             if (tab == 2) item(key = "delete-all") { DeleteAllBlockedCard(onClick = { confirmDeleteAll = true }) }
                             items(count = items.itemCount, key = items.itemKey { it.threadKey }) { i ->
                                 items[i]?.let { row ->
+                                    val currentRow by rememberUpdatedState(row)
+                                    val startAction by rememberUpdatedState(settings.swipeLeft)
+                                    val endAction by rememberUpdatedState(settings.swipeRight)
                                     val archived = tab == 1
                                     val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-                                        if (v == SwipeToDismissBoxValue.StartToEnd || v == SwipeToDismissBoxValue.EndToStart) {
-                                            scope.launch { Repo.setArchived(app, row.threadKey, !archived) }
-                                            true
-                                        } else false
+                                        when {
+                                            v == SwipeToDismissBoxValue.StartToEnd && startAction != 2 -> {
+                                                val r = currentRow
+                                                scope.launch {
+                                                    if (startAction == 1) Repo.setPinned(app, r.threadKey, !r.pinned)
+                                                    else Repo.setArchived(app, r.threadKey, !archived)
+                                                }
+                                                startAction == 0
+                                            }
+                                            v == SwipeToDismissBoxValue.EndToStart && endAction != 2 -> {
+                                                val r = currentRow
+                                                scope.launch {
+                                                    if (endAction == 1) Repo.setPinned(app, r.threadKey, !r.pinned)
+                                                    else Repo.setArchived(app, r.threadKey, !archived)
+                                                }
+                                                endAction == 0
+                                            }
+                                            else -> false
+                                        }
                                     })
                                     SwipeToDismissBox(
                                         state = dismiss,
                                         modifier = Modifier.animateItem(),
-                                        enableDismissFromStartToEnd = tab != 2,
-                                        enableDismissFromEndToStart = tab != 2,
+                                        enableDismissFromStartToEnd = tab != 2 && startAction != 2,
+                                        enableDismissFromEndToStart = tab != 2 && endAction != 2,
                                         backgroundContent = {
+                                            val act = if (dismiss.targetValue == SwipeToDismissBoxValue.EndToStart) endAction else startAction
+                                            val pin = act == 1
                                             Box(
-                                                Modifier.fillMaxSize().background(if (archived) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer),
+                                                Modifier.fillMaxSize().background(
+                                                    when {
+                                                        pin -> MaterialTheme.colorScheme.tertiaryContainer
+                                                        archived -> MaterialTheme.colorScheme.secondaryContainer
+                                                        else -> MaterialTheme.colorScheme.primaryContainer
+                                                    }
+                                                ),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
-                                                    Icons.Default.Archive, null,
+                                                    if (pin) Icons.Default.PushPin else Icons.Default.Archive, null,
                                                     Modifier.padding(16.dp),
-                                                    tint = if (archived) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
+                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
                                                 )
                                             }
                                         }
@@ -153,6 +180,11 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
                     TextButton(onClick = { scope.launch { Repo.setArchived(app, row.threadKey, tab != 1) }; selected = null }) {
                         Text(if (tab == 1) "خروج از بایگانی" else "بایگانی")
                     }
+                    if (tab == 2 && Phone.isReplyable(row.address)) TextButton(onClick = {
+                        scope.launch { Repo.whitelist(app, row.address) }
+                        Toast.makeText(app, "به لیست سفید اضافه شد؛ پیامک‌های جدید این شماره دریافت می‌شود", Toast.LENGTH_LONG).show()
+                        selected = null
+                    }) { Text("افزودن به لیست سفید (دریافت مجدد پیامک‌ها)") }
                     TextButton(onClick = { confirmDelete = row; selected = null }) { Text("حذف گفتگو", color = MaterialTheme.colorScheme.error) }
                 }
             },

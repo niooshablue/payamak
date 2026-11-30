@@ -14,7 +14,7 @@ object Status {
 }
 
 object SmsType { const val INBOX = 1; const val SENT = 2 }
-object RuleKind { const val EXACT = 0; const val PREFIX = 1; const val REGEX = 2; const val BODY = 3; const val BODY_REGEX = 4 }
+object RuleKind { const val EXACT = 0; const val PREFIX = 1; const val REGEX = 2; const val BODY = 3; const val BODY_REGEX = 4; const val WHITELIST = 5 }
 
 
 @Entity(
@@ -61,6 +61,14 @@ data class Conv(
 
 @Entity(tableName = "templates")
 data class Template(@PrimaryKey(autoGenerate = true) val id: Long = 0, val text: String)
+
+/** یادداشت شخصی کاربر روی هر پیامک؛ جدا از جدول پیام‌ها تا همگام‌سازی دست‌نخورده بماند. */
+@Entity(tableName = "message_notes")
+data class MessageNote(
+    @PrimaryKey val smsId: Long,
+    val note: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
 
 @Entity(tableName = "block_rules")
 data class BlockRule(
