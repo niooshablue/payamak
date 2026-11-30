@@ -14,7 +14,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,6 +27,7 @@ import ir.payamak.app.data.ConversationRow
 import ir.payamak.app.data.SmsType
 import ir.payamak.app.sms.Fa
 import ir.payamak.app.sms.Jalali
+import android.widget.Toast
 import ir.payamak.app.sms.Repo
 import kotlinx.coroutines.launch
 
@@ -42,6 +42,7 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
     LaunchedEffect(settings.showArchiveTab, settings.showBlockedTab) { if (visibleTabs.none { it.first == tab }) tab = 0 }
     var selected by remember { mutableStateOf<ConversationRow?>(null) }
     var confirmDelete by remember { mutableStateOf<ConversationRow?>(null) }
+    var confirmDeleteAll by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val def = rememberDefaultState()
@@ -77,7 +78,9 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onNew, icon = { Icon(Icons.Default.Edit, null) }, text = { Text("پیام جدید") })
+            FloatingActionButton(onClick = onNew, shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                Icon(Icons.Default.Edit, "پیام جدید")
+            }
         }
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
@@ -95,6 +98,7 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
                         )
                     } else {
                         LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp)) {
+                            if (tab == 2) item(key = "delete-all") { DeleteAllBlockedCard(onClick = { confirmDeleteAll = true }) }
                             items(count = items.itemCount, key = items.itemKey { it.threadKey }) { i ->
                                 items[i]?.let { row ->
                                     val archived = tab == 1
@@ -106,13 +110,12 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
                                     })
                                     SwipeToDismissBox(
                                         state = dismiss,
+                                        modifier = Modifier.animateItem(),
                                         enableDismissFromStartToEnd = tab != 2,
                                         enableDismissFromEndToStart = tab != 2,
                                         backgroundContent = {
                                             Box(
-                                                Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp)
-                                                    .clip(RoundedCornerShape(20.dp))
-                                                    .background(if (archived) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer),
+                                                Modifier.fillMaxSize().background(if (archived) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
@@ -167,54 +170,96 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("انصراف") } }
         )
     }
+
+    if (confirmDeleteAll) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAll = false },
+            title = { Text("حذف همه پیامک‌های مسدودشده") },
+            text = {
+                Text(
+                    if (def.isDefault) "همه‌ی پیامک‌های مسدودشده برای همیشه از خود گوشی حذف می‌شوند و قابل بازگشت نیستند."
+                    else "همه‌ی پیامک‌های مسدودشده از داخل این برنامه حذف می‌شوند؛ برای حذف واقعی از خود گوشی، برنامه را پیش‌فرض کنید."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteAll = false
+                    scope.launch {
+                        val n = Repo.deleteAllBlocked(app)
+                        Toast.makeText(app, "${Fa.digits(n.toString())} پیامک مسدودشده حذف شد", Toast.LENGTH_LONG).show()
+                    }
+                }) { Text("حذف همه", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteAll = false }) { Text("انصراف") } }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConversationItem(row: ConversationRow, unreadStyle: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
     val name = rememberContactName(row.address)
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = if (unreadStyle) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = if (unreadStyle) 2.dp else 0.dp
+    Row(
+        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Avatar(name)
+        Avatar(name, 52.dp)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (row.pinned) { Icon(Icons.Default.PushPin, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(4.dp)) }
+                Text(
+                    name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (unreadStyle) FontWeight.Bold else FontWeight.SemiBold
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (row.lastType == SmsType.SENT) {
+                    StatusIcon(row.lastStatus, 14.dp); Spacer(Modifier.width(4.dp))
+                    Text("شما: ", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                }
+                Text(
+                    row.lastBody.replace('\n', ' ').ifBlank { "📷 پیام چندرسانه‌ای" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                Jalali.smart(row.lastDate), style = MaterialTheme.typography.labelMedium,
+                color = if (unreadStyle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+            )
+            if (row.unread > 0) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+                    Text(
+                        Fa.digits(row.unread.toString()),
+                        Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeleteAllBlockedCard(onClick: () -> Unit) {
+    val blockedMsgs by LocalContext.current.app.db.smsDao().blockedCount().collectAsState(initial = 0)
+    if (blockedMsgs <= 0) return
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        onClick = onClick
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Default.DeleteSweep, null, tint = MaterialTheme.colorScheme.onErrorContainer)
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (row.pinned) { Icon(Icons.Default.PushPin, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(4.dp)) }
-                    Text(
-                        name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        fontWeight = if (unreadStyle) FontWeight.Bold else FontWeight.Normal
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (row.lastType == SmsType.SENT) {
-                        StatusIcon(row.lastStatus, 14.dp); Spacer(Modifier.width(4.dp))
-                        Text("شما: ", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Text(
-                        row.lastBody.replace('\n', ' ').ifBlank { "📷 پیام چندرسانه‌ای" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
-                    )
-                }
+                Text("حذف همه پیامک‌های مسدودشده", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                Text(
+                    "${Fa.digits(blockedMsgs.toString())} پیامک تبلیغاتی مسدودشده دارید",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
+                )
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(Jalali.smart(row.lastDate), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
-                if (row.unread > 0) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
-                        Text(
-                            Fa.digits(row.unread.toString()),
-                            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary
-                        )
-                    }
-                }
-            }
+            Icon(Icons.Default.ChevronLeft, null, tint = MaterialTheme.colorScheme.onErrorContainer)
         }
     }
 }

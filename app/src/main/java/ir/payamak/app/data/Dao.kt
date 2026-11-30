@@ -87,6 +87,18 @@ interface SmsDao {
     @Query("SELECT status AS status, COUNT(*) AS cnt FROM sms WHERE type = 2 GROUP BY status")
     fun statusCounts(): Flow<List<StatusCount>>
 
+    @Query("SELECT COUNT(*) FROM sms WHERE isBlocked = 1")
+    fun blockedCount(): Flow<Int>
+
+    @Query("SELECT providerId FROM sms WHERE isBlocked = 1 AND providerId IS NOT NULL")
+    suspend fun blockedProviderIds(): List<Long>
+
+    @Query("DELETE FROM sms WHERE isBlocked = 1")
+    suspend fun deleteBlockedAll()
+
+    @Query("DELETE FROM conv WHERE blocked = 1")
+    suspend fun deleteBlockedConvs()
+
     @Query("SELECT providerId FROM sms WHERE normalized = :key AND type = 1 AND read = 0 AND providerId > 0")
     suspend fun unreadProviderIds(key: String): List<Long>
 

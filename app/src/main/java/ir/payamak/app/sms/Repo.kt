@@ -83,6 +83,17 @@ object Repo {
         ConvIndex.refresh(app, listOf(m.normalized))
     }
 
+    /** حذف یکجای همه پیامک‌های مسدودشده (از داخل برنامه و در صورت پیش‌فرض بودن، از خود گوشی). */
+    suspend fun deleteAllBlocked(app: App): Int {
+        val dao = app.db.smsDao()
+        val pids = dao.blockedProviderIds()
+        if (pids.isNotEmpty() && Sys.isDefault(app)) Sys.deleteSms(app, pids.filter { it > 0 })
+        val n = pids.size
+        dao.deleteBlockedAll()
+        dao.deleteBlockedConvs()
+        return n
+    }
+
     suspend fun deleteThread(app: App, key: String) {
         val dao = app.db.smsDao()
         removeFromProvider(app, dao.providerIdsFor(key))

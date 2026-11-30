@@ -182,9 +182,12 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                             placeholder = { Text("جستجو در پیام‌های ${name}") },
                             colors = TextFieldDefaults.colors(focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent)
                         )
-                    } else Column {
-                        Text(name, maxLines = 1, style = MaterialTheme.typography.titleMedium)
-                        if (name != addr) Text(addr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                    } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Avatar(name, 38.dp)
+                        Column {
+                            Text(name, maxLines = 1, style = MaterialTheme.typography.titleMedium)
+                            if (name != addr) Text(addr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                        }
                     }
                 },
                 navigationIcon = {
@@ -236,7 +239,7 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                     items(count = items.itemCount, key = items.itemKey { it.id }) { i ->
                         val m = items[i] ?: return@items
                         val older = if (!searching && i + 1 < items.itemCount) items.peek(i + 1) else null
-                        Column {
+                        Column(Modifier.animateItem()) {
                             Bubble(
                                 m, sims, hl = if (searching) q else "",
                                 onLong = { actionMsg = m },
@@ -293,9 +296,17 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                                     }
                                 }
                             }
-                            OutlinedTextField(
+                            TextField(
                                 value = text, onValueChange = { text = it }, modifier = Modifier.weight(1f),
-                                placeholder = { Text("پیامک...") }, minLines = 2, maxLines = 6, shape = RoundedCornerShape(24.dp)
+                                placeholder = { Text("پیامک...", color = MaterialTheme.colorScheme.outline) },
+                                minLines = 1, maxLines = 6, shape = RoundedCornerShape(24.dp),
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                                    disabledIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
+                                )
                             )
                             IconButton(onClick = { showSchedule = true }) { Icon(Icons.Default.AlarmAdd, "ارسال زمان‌دار") }
                             FilledIconButton(
@@ -413,21 +424,21 @@ private fun DayHeader(ts: Long) {
 fun Bubble(m: SmsEntity, sims: List<SimInfo>, hl: String, onLong: () -> Unit, onRetry: () -> Unit) {
     val ctx = LocalContext.current
     val out = m.type == SmsType.SENT
-    val bg = if (out) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-    val fg = if (out) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val bg = if (out) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+    val fg = if (out) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     val shape = RoundedCornerShape(
-        topStart = 18.dp, topEnd = 18.dp,
-        bottomStart = if (out) 4.dp else 18.dp, bottomEnd = if (out) 18.dp else 4.dp
+        topStart = 16.dp, topEnd = 16.dp,
+        bottomStart = if (out) 5.dp else 16.dp, bottomEnd = if (out) 16.dp else 5.dp
     )
     val code = remember(m.id, m.body) { if (!out) Otp.find(m.body) else null }
     val hlColor = MaterialTheme.colorScheme.tertiaryContainer
 
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = if (out) Arrangement.Start else Arrangement.End) {
-        Surface(color = bg, contentColor = fg, shape = shape, modifier = Modifier.widthIn(max = 300.dp).combinedClickable(onClick = {}, onLongClick = onLong)) {
+        Surface(color = bg, contentColor = fg, shape = shape, modifier = Modifier.widthIn(max = 320.dp).combinedClickable(onClick = {}, onLongClick = onLong)) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(if (hl.isBlank()) AnnotatedString(m.body) else highlight(m.body, hl, hlColor), style = MaterialTheme.typography.bodyLarge)
                 code?.let {
-                    TextButton(onClick = { copy(ctx, it, "کد کپی شد") }, contentPadding = PaddingValues(0.dp)) {
+                    TextButton(onClick = { copy(ctx, it, "کد کپی شد") }, contentPadding = PaddingValues(0.dp), colors = ButtonDefaults.textButtonColors(contentColor = fg)) {
                         Icon(Icons.Default.ContentCopy, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("کپی کد ${Fa.digits(it)}")
                     }
                 }
@@ -438,7 +449,7 @@ fun Bubble(m: SmsEntity, sims: List<SimInfo>, hl: String, onLong: () -> Unit, on
                     if (out) StatusIcon(m.status)
                     if (out && m.status != Status.PENDING) Text(statusLabel(m.status), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.7f))
                 }
-                if (out && m.status == Status.FAILED) TextButton(onClick = onRetry, contentPadding = PaddingValues(0.dp)) { Text("تلاش مجدد") }
+                if (out && m.status == Status.FAILED) TextButton(onClick = onRetry, contentPadding = PaddingValues(0.dp), colors = ButtonDefaults.textButtonColors(contentColor = fg)) { Text("تلاش مجدد") }
             }
         }
     }
