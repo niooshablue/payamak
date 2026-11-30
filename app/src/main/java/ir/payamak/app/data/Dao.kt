@@ -35,7 +35,7 @@ interface SmsDao {
     )
     fun conversations(blocked: Boolean, archived: Boolean): PagingSource<Int, ConversationRow>
 
-    @Query("SELECT * FROM sms WHERE normalized = :key AND body LIKE '%' || :q || '%' ESCAPE '\\' ORDER BY date DESC, id DESC")
+    @Query("SELECT * FROM sms WHERE normalized = :key AND (body LIKE '%' || :q || '%' ESCAPE '\\' OR id IN (SELECT smsId FROM message_notes WHERE note LIKE '%' || :q || '%' ESCAPE '\\')) ORDER BY date DESC, id DESC")
     fun searchThread(key: String, q: String): PagingSource<Int, SmsEntity>
 
     // --- نگه‌داری جدول خلاصه‌ی گفتگوها ---

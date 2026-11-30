@@ -16,7 +16,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
@@ -41,6 +43,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -359,19 +362,16 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
     }
 
     actionMsg?.let { m ->
-        AlertDialog(
-            onDismissRequest = { actionMsg = null },
-            text = {
-                Column {
-                    TextButton(onClick = { copy(ctx, m.body, "متن کپی شد"); actionMsg = null }) { Text("کپی متن") }
-                    TextButton(onClick = { detailMsg = m; actionMsg = null }) { Text("جزئیات پیام") }
-                    TextButton(onClick = { noteMsg = m; actionMsg = null }) { Text("یادداشت پیام") }
-                    TextButton(onClick = { onForward(m.body); actionMsg = null }) { Text("ارسال به شخص دیگر") }
-                    if (unknownNumber) TextButton(onClick = { addToContacts(ctx, addr); actionMsg = null }) { Text("افزودن شماره به مخاطبین") }
-                    TextButton(onClick = { scope.launch { Repo.deleteMessage(app, m) }; actionMsg = null }) { Text("حذف پیام", color = MaterialTheme.colorScheme.error) }
-                }
-            },
-            confirmButton = {}, dismissButton = { TextButton(onClick = { actionMsg = null }) { Text("بستن") } }
+        MessageActionSheet(
+            m,
+            showAddContact = unknownNumber,
+            onDismiss = { actionMsg = null },
+            onCopy = { copy(ctx, m.body, "متن کپی شد"); actionMsg = null },
+            onDetails = { detailMsg = m; actionMsg = null },
+            onNote = { noteMsg = m; actionMsg = null },
+            onForward = { onForward(m.body); actionMsg = null },
+            onAddContact = { addToContacts(ctx, addr); actionMsg = null },
+            onDelete = { scope.launch { Repo.deleteMessage(app, m) }; actionMsg = null }
         )
     }
 
@@ -458,6 +458,66 @@ private fun MessageText(text: String, query: String, fg: Color, linkColor: Color
             }
         }
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MessageActionSheet(
+    m: SmsEntity,
+    showAddContact: Boolean,
+    onDismiss: () -> Unit,
+    onCopy: () -> Unit,
+    onDetails: () -> Unit,
+    onNote: () -> Unit,
+    onForward: () -> Unit,
+    onAddContact: () -> Unit,
+    onDelete: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    m.body, Modifier.padding(12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            val actions = buildList {
+                add(Triple(Icons.Default.ContentCopy, "کپی متن", onCopy))
+                add(Triple(Icons.Default.Info, "جزئیات", onDetails))
+                add(Triple(Icons.Default.EditNote, "یادداشت", onNote))
+                add(Triple(Icons.Default.Share, "ارسال به دیگری", onForward))
+                if (showAddContact) add(Triple(Icons.Default.PersonAdd, "افزودن به مخاطبین", onAddContact))
+            }
+            actions.chunked(4).forEach { rowActions ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    rowActions.forEach { (icon, label, action) ->
+                        Column(
+                            Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = action).padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+                            }
+                            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                Column(
+                    Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onDelete).padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.errorContainer) {
+                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.onErrorContainer) }
+                    }
+                    Text("حذف پیام", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error, maxLines = 1)
+                }
+            }
+        }
+    }
 }
 
 @Composable

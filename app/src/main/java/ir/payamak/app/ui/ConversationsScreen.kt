@@ -144,13 +144,7 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
                                                     }
                                                 ),
                                                 contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    if (pin) Icons.Default.PushPin else Icons.Default.Archive, null,
-                                                    Modifier.padding(16.dp),
-                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                                )
-                                            }
+                                            ) { }
                                         }
                                     ) {
                                         ConversationItem(
