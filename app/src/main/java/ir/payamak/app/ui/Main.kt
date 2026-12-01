@@ -46,7 +46,6 @@ import ir.payamak.app.App
 import ir.payamak.app.app
 import ir.payamak.app.data.AppSettings
 import ir.payamak.app.sms.ContactNames
-import ir.payamak.app.sms.Fa
 import ir.payamak.app.sms.Phone
 import ir.payamak.app.sms.has
 import ir.payamak.app.sms.vmFactory
@@ -220,7 +219,6 @@ fun AppNav() {
 fun MainScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch: () -> Unit, onNew: () -> Unit, onReports: () -> Unit) {
     val app = LocalContext.current.app
     val settings by app.settings.flow.collectAsState(initial = AppSettings())
-    val unreadTotal by app.db.smsDao().totalUnread().collectAsState(initial = 0)
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showBlocklist by rememberSaveable { mutableStateOf(false) }
     val items = buildList {
@@ -228,33 +226,20 @@ fun MainScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch: () -> Un
         if (settings.showScheduleNav) add(Triple("زمان‌بندی", Icons.Default.Schedule, 1))
         add(Triple("تنظیمات", Icons.Default.Settings, 2))
     }
-    val barPad = 80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalBottomBarPadding provides barPad) {
-            Box(Modifier.fillMaxSize()) {
-                when {
-                    showBlocklist -> BlocklistScreen(onBack = { showBlocklist = false })
-                    tab == 0 -> ConversationsScreen(vm, onOpen, onSearch, onNew)
-                    tab == 1 && settings.showScheduleNav -> ScheduledScreen()
-                    else -> SettingsScreen(onReports = onReports, onBlocklist = { showBlocklist = true })
-                }
+    Scaffold(contentWindowInsets = NoInsets, bottomBar = {
+        NavigationBar {
+            items.forEach { (label, icon, i) ->
+                NavigationBarItem(selected = !showBlocklist && tab == i, onClick = { tab = i; showBlocklist = false },
+                    icon = { Icon(icon, label) }, label = { Text(label, maxLines = 1) })
             }
         }
-        NavigationBar(
-            modifier = Modifier.align(Alignment.BottomCenter),
-            containerColor = MaterialTheme.colorScheme.background,
-            tonalElevation = 6.dp
-        ) {
-            items.forEach { (label, icon, i) ->
-                NavigationBarItem(
-                    selected = !showBlocklist && tab == i, onClick = { tab = i; showBlocklist = false },
-                    icon = {
-                        if (label == "گفتگوها" && unreadTotal > 0) {
-                            BadgedBox(badge = { Badge { Text(Fa.digits(unreadTotal.toString())) } }) { Icon(icon, label) }
-                        } else Icon(icon, label)
-                    },
-                    label = { Text(label, maxLines = 1) }
-                )
+    }) { inner ->
+        Box(Modifier.padding(inner).consumeWindowInsets(inner)) {
+            when {
+                showBlocklist -> BlocklistScreen(onBack = { showBlocklist = false })
+                tab == 0 -> ConversationsScreen(vm, onOpen, onSearch, onNew)
+                tab == 1 && settings.showScheduleNav -> ScheduledScreen()
+                else -> SettingsScreen(onReports = onReports, onBlocklist = { showBlocklist = true })
             }
         }
     }

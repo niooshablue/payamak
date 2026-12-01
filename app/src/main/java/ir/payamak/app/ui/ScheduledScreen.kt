@@ -51,7 +51,7 @@ fun ScheduledScreen() {
                 if (list.any { it.status != 0 }) TextButton(onClick = { scope.launch { app.db.scheduledDao().clearFinished() } }) { Text("پاک‌کردن انجام‌شده‌ها") }
             })
         },
-        floatingActionButton = { ExtendedFloatingActionButton(onClick = { creating = true }, modifier = Modifier.padding(bottom = LocalBottomBarPadding.current), icon = { Icon(Icons.Default.AlarmAdd, null) }, text = { Text("زمان‌بندی جدید") }) }
+        floatingActionButton = { ExtendedFloatingActionButton(onClick = { creating = true }, icon = { Icon(Icons.Default.AlarmAdd, null) }, text = { Text("زمان‌بندی جدید") }) }
     ) { inner ->
         Column(Modifier.padding(inner)) {
             if (!Scheduler.canExact(ctx)) {
@@ -65,7 +65,7 @@ fun ScheduledScreen() {
                 }
             }
             if (list.isEmpty()) EmptyState(Icons.Default.Alarm, "پیامک زمان‌بندی‌شده‌ای وجود ندارد")
-            else LazyColumn(contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 88.dp + LocalBottomBarPadding.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            else LazyColumn(contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 88.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(list, key = { it.id }) { s ->
                     ElevatedCard(onClick = { if (s.status == 0) editing = s }) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

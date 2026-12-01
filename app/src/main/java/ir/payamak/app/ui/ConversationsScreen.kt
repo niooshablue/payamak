@@ -72,8 +72,7 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onNew, modifier = Modifier.padding(bottom = LocalBottomBarPadding.current),
-                icon = { Icon(Icons.Default.Edit, null) }, text = { Text("پیام جدید") })
+            ExtendedFloatingActionButton(onClick = onNew, icon = { Icon(Icons.Default.Edit, null) }, text = { Text("پیام جدید") })
         }
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
@@ -87,7 +86,7 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
                             when (tab) { 0 -> "هنوز پیامکی وجود ندارد"; 1 -> "گفتگوی بایگانی‌شده‌ای نیست"; else -> "پیامک مسدودشده‌ای نیست" }
                         )
                     } else {
-                        LazyColumn(contentPadding = PaddingValues(bottom = 88.dp + LocalBottomBarPadding.current)) {
+                        LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
                             items(count = items.itemCount, key = items.itemKey { it.threadKey }) { i ->
                                 items[i]?.let { row -> ConversationItem(row, onClick = { onOpen(row.threadKey, row.address) }, onLong = { selected = row }) }
                             }

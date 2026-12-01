@@ -21,7 +21,6 @@ import ir.payamak.app.sms.ContactNames
 import ir.payamak.app.sms.SimInfo
 
 val NoInsets = WindowInsets(0, 0, 0, 0)
-val LocalBottomBarPadding = compositionLocalOf { 0.dp }
 
 @Composable
 fun rememberContactName(address: String): String {
