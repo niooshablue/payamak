@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,6 +27,7 @@ private fun kindLabel(k: Int) = when (k) {
     RuleKind.PREFIX -> "پیش‌شماره / سرشماره"
     RuleKind.REGEX -> "الگوی Regex روی شماره"
     RuleKind.BODY -> "عبارت در متن پیامک"
+    RuleKind.WHITELIST -> "لیست سفید (شماره دقیق)"
     else -> "الگوی Regex روی متن پیامک"
 }
 
@@ -34,6 +36,7 @@ private fun kindHint(k: Int) = when (k) {
     RuleKind.PREFIX -> "مثال: 3000 (همه‌ی شماره‌های شروع‌شونده با ۳۰۰۰)"
     RuleKind.REGEX -> "مثال: ^(\\+98|0)?3000\\d+$"
     RuleKind.BODY -> "مثال: لغو11"
+    RuleKind.WHITELIST -> "مثال: 09121234567"
     else -> "مثال: (تخفیف|حراج|جشنواره)"
 }
 
@@ -56,7 +59,7 @@ fun BlocklistScreen(onBack: (() -> Unit)? = null) {
         contentWindowInsets = NoInsets,
         topBar = {
             TopAppBar(title = { Text("مسدودسازی تبلیغات") }, navigationIcon = {
-                if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "بازگشت") }
+                if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت") }
             }, actions = {
                 IconButton(onClick = { samples = true }) { Icon(Icons.Default.Lightbulb, "نمونه الگوها") }
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "بیشتر") }
@@ -68,9 +71,14 @@ fun BlocklistScreen(onBack: (() -> Unit)? = null) {
                 }
             })
         },
-        floatingActionButton = { ExtendedFloatingActionButton(onClick = { creating = true }, icon = { Icon(Icons.Default.Add, null) }, text = { Text("افزودن قانون") }) }
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { creating = true }, modifier = Modifier.padding(bottom = 92.dp),
+                icon = { Icon(Icons.Default.Add, null) }, text = { Text("افزودن قانون") }
+            )
+        }
     ) { inner ->
-        LazyColumn(Modifier.padding(inner), contentPadding = PaddingValues(12.dp, 8.dp, 12.dp, 88.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.padding(inner), contentPadding = PaddingValues(12.dp, 8.dp, 12.dp, 118.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -156,7 +164,7 @@ private fun RuleDialog(initial: BlockRule?, onDismiss: () -> Unit, onSave: (Bloc
         title = { Text(if (initial == null) "قانون جدید" else "ویرایش قانون") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(RuleKind.PREFIX, RuleKind.EXACT, RuleKind.REGEX, RuleKind.BODY, RuleKind.BODY_REGEX).forEach { k ->
+                listOf(RuleKind.PREFIX, RuleKind.EXACT, RuleKind.REGEX, RuleKind.BODY, RuleKind.BODY_REGEX, RuleKind.WHITELIST).forEach { k ->
                     Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = kind == k, onClick = { kind = k }); Text(kindLabel(k)) }
                 }
                 OutlinedTextField(pattern, { pattern = it }, label = { Text("الگو") }, singleLine = true, modifier = Modifier.fillMaxWidth(),

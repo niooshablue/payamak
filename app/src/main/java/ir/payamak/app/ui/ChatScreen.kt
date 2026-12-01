@@ -10,8 +10,17 @@ import android.os.Looper
 import android.provider.ContactsContract
 import android.telephony.SmsMessage
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -24,8 +33,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -120,21 +138,34 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
     var menu by remember { mutableStateOf(false) }
     var tplMenu by remember { mutableStateOf(false) }
     var actionMsg by remember { mutableStateOf<SmsEntity?>(null) }
+    var noteMsg by remember { mutableStateOf<SmsEntity?>(null) }
     var detailMsg by remember { mutableStateOf<SmsEntity?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var pendingSend by remember { mutableStateOf<String?>(null) }
     var countdown by remember { mutableIntStateOf(5) }
 
     val newestId = if (items.itemCount > 0) items.peek(0)?.id else null
+    val atBottom = listState.firstVisibleItemIndex == 0
+    var firstLoad by rememberSaveable { mutableStateOf(true) }
+    var scrollNext by remember { mutableStateOf(false) }
+    var seenId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(atBottom) { if (atBottom) seenId = newestId }
+    val hasNew = newestId != null && !atBottom && seenId != null && newestId != seenId
     LaunchedEffect(newestId) {
         if (newestId != null) {
-            listState.scrollToItem(0)
+            if (firstLoad || scrollNext || listState.firstVisibleItemIndex <= 1) {
+                listState.scrollToItem(0)
+                firstLoad = false
+                scrollNext = false
+                seenId = newestId
+            }
             withContext(Dispatchers.IO) { Repo.markRead(app, key) }
         }
     }
 
     fun sendNow(body: String) {
         if (!ctx.has(Manifest.permission.SEND_SMS)) { toast(ctx, "دسترسی ارسال پیامک داده نشده است"); return }
+        scrollNext = true
         app.scope.launch { try { SmsSender.send(app, addr, body, sub) } catch (e: Exception) { toast(ctx, "ارسال پیامک ناموفق بود") } }
     }
     fun doSend() {
@@ -164,9 +195,12 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                             placeholder = { Text("جستجو در پیام‌های ${name}") },
                             colors = TextFieldDefaults.colors(focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent)
                         )
-                    } else Column {
-                        Text(name, maxLines = 1, style = MaterialTheme.typography.titleMedium)
-                        if (name != addr) Text(addr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                    } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Avatar(name, 38.dp)
+                        Column {
+                            Text(name, maxLines = 1, style = MaterialTheme.typography.titleMedium)
+                            if (name != addr) Text(addr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                        }
                     }
                 },
                 navigationIcon = {
@@ -195,6 +229,14 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                                 }
                                 toast(ctx, if (exactBlock != null) "شماره از مسدودی خارج شد" else "شماره مسدود شد")
                             })
+                            DropdownMenuItem(text = { Text(if (pref?.favorite == true) "حذف از علاقه‌مندی‌ها" else "افزودن به علاقه‌مندی‌ها") }, onClick = {
+                                menu = false; scope.launch { Repo.setFavorite(app, key, pref?.favorite != true) }
+                            })
+                            if (canReply) DropdownMenuItem(text = { Text("افزودن به لیست سفید (همیشه دریافت)") }, onClick = {
+                                menu = false
+                                app.scope.launch { Repo.whitelist(app, addr) }
+                                toast(ctx, "به لیست سفید اضافه شد؛ پیامک‌های جدید این شماره دریافت می‌شود")
+                            })
                             DropdownMenuItem(text = { Text("حذف گفتگو") }, onClick = { menu = false; confirmDelete = true })
                         }
                     }
@@ -218,7 +260,7 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                     items(count = items.itemCount, key = items.itemKey { it.id }) { i ->
                         val m = items[i] ?: return@items
                         val older = if (!searching && i + 1 < items.itemCount) items.peek(i + 1) else null
-                        Column {
+                        Column(Modifier.animateItem()) {
                             Bubble(
                                 m, sims, hl = if (searching) q else "",
                                 onLong = { actionMsg = m },
@@ -230,6 +272,31 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                                 }
                             )
                             if (!searching && (older == null || Jalali.dayKey(older.date) != Jalali.dayKey(m.date))) DayHeader(m.date)
+                        }
+                    }
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !atBottom,
+                    enter = fadeIn() + scaleIn(initialScale = 0.8f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.8f),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
+                ) {
+                    Surface(
+                        onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 3.dp,
+                        shadowElevation = 3.dp
+                    ) {
+                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.KeyboardArrowDown, "رفتن به آخرین پیام‌ها", tint = MaterialTheme.colorScheme.primary)
+                            if (hasNew) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.align(Alignment.TopEnd).size(10.dp)
+                                ) {}
+                            }
                         }
                     }
                 }
@@ -250,12 +317,23 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                                     }
                                 }
                             }
-                            OutlinedTextField(
+                            TextField(
                                 value = text, onValueChange = { text = it }, modifier = Modifier.weight(1f),
-                                placeholder = { Text("پیامک...") }, minLines = 2, maxLines = 6, shape = RoundedCornerShape(24.dp)
+                                placeholder = { Text("پیامک...", color = MaterialTheme.colorScheme.outline) },
+                                minLines = 1, maxLines = 6, shape = RoundedCornerShape(24.dp),
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                                    disabledIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
+                                )
                             )
                             IconButton(onClick = { showSchedule = true }) { Icon(Icons.Default.AlarmAdd, "ارسال زمان‌دار") }
-                            FilledIconButton(onClick = ::doSend, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Filled.Send, "ارسال") }
+                            FilledIconButton(
+                                onClick = ::doSend, enabled = text.isNotBlank(), shape = CircleShape,
+                                modifier = Modifier.padding(start = 2.dp, bottom = 2.dp).size(52.dp)
+                            ) { Icon(Icons.AutoMirrored.Filled.Send, "ارسال") }
                         }
                         if (text.isNotEmpty()) {
                             val calc = remember(text) { try { SmsMessage.calculateLength(text, false) } catch (e: Exception) { intArrayOf(1, text.length, 0, 0) } }
@@ -287,24 +365,24 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
     }
 
     actionMsg?.let { m ->
-        AlertDialog(
-            onDismissRequest = { actionMsg = null },
-            text = {
-                Column {
-                    TextButton(onClick = { copy(ctx, m.body, "متن کپی شد"); actionMsg = null }) { Text("کپی متن") }
-                    TextButton(onClick = { detailMsg = m; actionMsg = null }) { Text("جزئیات پیام") }
-                    TextButton(onClick = { onForward(m.body); actionMsg = null }) { Text("ارسال به شخص دیگر") }
-                    if (unknownNumber) TextButton(onClick = { addToContacts(ctx, addr); actionMsg = null }) { Text("افزودن شماره به مخاطبین") }
-                    TextButton(onClick = { scope.launch { Repo.deleteMessage(app, m) }; actionMsg = null }) { Text("حذف پیام", color = MaterialTheme.colorScheme.error) }
-                }
-            },
-            confirmButton = {}, dismissButton = { TextButton(onClick = { actionMsg = null }) { Text("بستن") } }
+        MessageActionSheet(
+            m,
+            showAddContact = unknownNumber,
+            onDismiss = { actionMsg = null },
+            onCopy = { copy(ctx, m.body, "متن کپی شد"); actionMsg = null },
+            onDetails = { detailMsg = m; actionMsg = null },
+            onNote = { noteMsg = m; actionMsg = null },
+            onForward = { onForward(m.body); actionMsg = null },
+            onAddContact = { addToContacts(ctx, addr); actionMsg = null },
+            onDelete = { scope.launch { Repo.deleteMessage(app, m) }; actionMsg = null }
         )
     }
 
     detailMsg?.let { m ->
         MessageDetails(m, name, sims, unknownNumber, onAddContact = { addToContacts(ctx, m.address) }, onClose = { detailMsg = null })
     }
+
+    noteMsg?.let { m -> NoteEditor(m, onDone = { noteMsg = null }) }
 
     if (confirmDelete) {
         AlertDialog(
@@ -353,6 +431,125 @@ private fun MessageDetails(m: SmsEntity, name: String, sims: List<SimInfo>, unkn
     )
 }
 
+private val urlRegex = Regex("(?:https?://|www\\.)[^\\s،؛!؟)\\]}]+|[A-Za-z0-9-]+\\.(?:ir|com|net|org|io|app|dev|co)(?:/[^\\s،؛!؟)\\]}]*)?")
+
+private fun linkified(text: String, linkColor: Color): AnnotatedString = buildAnnotatedString {
+    append(text)
+    urlRegex.findAll(text).forEach { m ->
+        addStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline), m.range.first, m.range.last + 1)
+        addStringAnnotation("URL", m.value, m.range.first, m.range.last + 1)
+    }
+}
+
+@Composable
+private fun MessageText(text: String, query: String, fg: Color, linkColor: Color, hlBg: Color, style: androidx.compose.ui.text.TextStyle) {
+    val ctx = LocalContext.current
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val annotated = if (query.isBlank()) linkified(text, linkColor) else highlight(text, query, hlBg)
+    Text(
+        annotated, style = style, onTextLayout = { layout = it },
+        modifier = Modifier.pointerInput(text, query) {
+            if (query.isNotBlank()) return@pointerInput
+            detectTapGestures { pos ->
+                val l = layout ?: return@detectTapGestures
+                val off = l.getOffsetForPosition(pos)
+                val url = annotated.getStringAnnotations("URL", off, off).firstOrNull()?.item ?: return@detectTapGestures
+                val target = if (url.startsWith("http")) url else "https://$url"
+                try {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(target)))
+                } catch (e: Exception) { toast(ctx, "مرورگری برای باز کردن لینک پیدا نشد") }
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MessageActionSheet(
+    m: SmsEntity,
+    showAddContact: Boolean,
+    onDismiss: () -> Unit,
+    onCopy: () -> Unit,
+    onDetails: () -> Unit,
+    onNote: () -> Unit,
+    onForward: () -> Unit,
+    onAddContact: () -> Unit,
+    onDelete: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    m.body, Modifier.padding(12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            val actions = buildList {
+                add(Triple(Icons.Default.ContentCopy, "کپی متن", onCopy))
+                add(Triple(Icons.Default.Info, "جزئیات", onDetails))
+                add(Triple(Icons.Default.EditNote, "یادداشت", onNote))
+                add(Triple(Icons.Default.Share, "ارسال به دیگری", onForward))
+                if (showAddContact) add(Triple(Icons.Default.PersonAdd, "افزودن به مخاطبین", onAddContact))
+            }
+            actions.chunked(4).forEach { rowActions ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    rowActions.forEach { (icon, label, action) ->
+                        Column(
+                            Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = action).padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+                            }
+                            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                Column(
+                    Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onDelete).padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.errorContainer) {
+                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.onErrorContainer) }
+                    }
+                    Text("حذف پیام", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteEditor(m: SmsEntity, onDone: () -> Unit) {
+    val app = LocalContext.current.app
+    val existing by remember(m.id) { app.db.noteDao().watch(m.id) }.collectAsState(initial = null)
+    var text by remember { mutableStateOf("") }
+    LaunchedEffect(existing) { if (text.isEmpty() && existing != null) text = existing!!.note }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("یادداشت پیام") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(m.body, maxLines = 3, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 5, label = { Text("متن یادداشت") })
+                if (existing != null) TextButton(onClick = { app.scope.launch { app.db.noteDao().delete(m.id) }; onDone() }) { Text("حذف یادداشت", color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val v = text.trim()
+                app.scope.launch { if (v.isEmpty()) app.db.noteDao().delete(m.id) else app.db.noteDao().upsert(MessageNote(m.id, v)) }
+                onDone()
+            }) { Text("ذخیره") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("انصراف") } }
+    )
+}
+
 @Composable
 private fun DayHeader(ts: Long) {
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -367,22 +564,40 @@ private fun DayHeader(ts: Long) {
 fun Bubble(m: SmsEntity, sims: List<SimInfo>, hl: String, onLong: () -> Unit, onRetry: () -> Unit) {
     val ctx = LocalContext.current
     val out = m.type == SmsType.SENT
-    val bg = if (out) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-    val fg = if (out) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-    val shape = RoundedCornerShape(
-        topStart = 18.dp, topEnd = 18.dp,
-        bottomStart = if (out) 4.dp else 18.dp, bottomEnd = if (out) 18.dp else 4.dp
-    )
+    val bg = if (out) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+    val fg = if (out) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val shape = bubbleShapeFor(LocalDesign.current, out)
     val code = remember(m.id, m.body) { if (!out) Otp.find(m.body) else null }
     val hlColor = MaterialTheme.colorScheme.tertiaryContainer
+    val app = ctx.app
+    val note by remember(m.id) { app.db.noteDao().watch(m.id) }.collectAsState(initial = null)
 
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = if (out) Arrangement.Start else Arrangement.End) {
-        Surface(color = bg, contentColor = fg, shape = shape, modifier = Modifier.widthIn(max = 300.dp).combinedClickable(onClick = {}, onLongClick = onLong)) {
+        Surface(color = bg, contentColor = fg, shape = shape, modifier = Modifier.widthIn(max = 320.dp).combinedClickable(onClick = {}, onLongClick = onLong)) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text(if (hl.isBlank()) AnnotatedString(m.body) else highlight(m.body, hl, hlColor), style = MaterialTheme.typography.bodyLarge)
+                MessageText(m.body, hl, fg, if (out) fg else MaterialTheme.colorScheme.primary, hlColor, MaterialTheme.typography.bodyLarge)
                 code?.let {
-                    TextButton(onClick = { copy(ctx, it, "کد کپی شد") }, contentPadding = PaddingValues(0.dp)) {
-                        Icon(Icons.Default.ContentCopy, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("کپی کد ${Fa.digits(it)}")
+                    Spacer(Modifier.height(6.dp))
+                    Surface(
+                        onClick = { copy(ctx, it, "کد کپی شد") },
+                        shape = RoundedCornerShape(12.dp),
+                        color = fg.copy(alpha = 0.15f),
+                        contentColor = fg
+                    ) {
+                        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.ContentCopy, null, Modifier.size(14.dp))
+                            Text("کپی کد ${Fa.digits(it)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                note?.let { n ->
+                    Spacer(Modifier.height(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (out) fg.copy(alpha = 0.18f) else MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = if (out) fg else MaterialTheme.colorScheme.onTertiaryContainer
+                    ) {
+                        Text("📌 ${n.note}", Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic)
                     }
                 }
                 Spacer(Modifier.height(4.dp))
@@ -392,7 +607,7 @@ fun Bubble(m: SmsEntity, sims: List<SimInfo>, hl: String, onLong: () -> Unit, on
                     if (out) StatusIcon(m.status)
                     if (out && m.status != Status.PENDING) Text(statusLabel(m.status), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.7f))
                 }
-                if (out && m.status == Status.FAILED) TextButton(onClick = onRetry, contentPadding = PaddingValues(0.dp)) { Text("تلاش مجدد") }
+                if (out && m.status == Status.FAILED) TextButton(onClick = onRetry, contentPadding = PaddingValues(0.dp), colors = ButtonDefaults.textButtonColors(contentColor = fg)) { Text("تلاش مجدد") }
             }
         }
     }

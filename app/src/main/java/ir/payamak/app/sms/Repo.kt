@@ -10,6 +10,8 @@ import android.util.JsonToken
 import android.util.JsonWriter
 import ir.payamak.app.App
 import ir.payamak.app.data.SmsEntity
+import ir.payamak.app.data.BlockRule
+import ir.payamak.app.data.RuleKind
 import ir.payamak.app.data.SmsType
 import ir.payamak.app.data.Status
 import ir.payamak.app.data.ThreadPref
@@ -80,7 +82,29 @@ object Repo {
     suspend fun deleteMessage(app: App, m: SmsEntity) {
         m.providerId?.let { removeFromProvider(app, listOf(it)) }
         app.db.smsDao().deleteById(m.id)
+        app.db.noteDao().delete(m.id)
         ConvIndex.refresh(app, listOf(m.normalized))
+    }
+
+    /** افزودن شماره به لیست سفید: حتی اگر قاعده‌ای آن را مسدود کند، پیامک‌هایش دریافت می‌شود. */
+    suspend fun whitelist(app: App, address: String) {
+        val key = Phone.normalize(address)
+        app.db.blockDao().insert(
+            BlockRule(pattern = address, kind = RuleKind.WHITELIST, note = "لیست سفید")
+        )
+        app.db.smsDao().unblockThread(key)
+        ConvIndex.refresh(app, listOf(key))
+    }
+
+    /** حذف یکجای همه پیامک‌های مسدودشده (از داخل برنامه و در صورت پیش‌فرض بودن، از خود گوشی). */
+    suspend fun deleteAllBlocked(app: App): Int {
+        val dao = app.db.smsDao()
+        val pids = dao.blockedProviderIds()
+        if (pids.isNotEmpty() && Sys.isDefault(app)) Sys.deleteSms(app, pids.filter { it > 0 })
+        val n = pids.size
+        dao.deleteBlockedAll()
+        dao.deleteBlockedConvs()
+        return n
     }
 
     suspend fun deleteThread(app: App, key: String) {
@@ -98,6 +122,11 @@ object Repo {
     suspend fun setArchived(app: App, key: String, v: Boolean) {
         val p = app.db.extraDao().pref(key) ?: ThreadPref(key)
         app.db.extraDao().setPref(p.copy(archived = v))
+    }
+
+    suspend fun setFavorite(app: App, key: String, v: Boolean) {
+        val p = app.db.extraDao().pref(key) ?: ThreadPref(key)
+        app.db.extraDao().setPref(p.copy(favorite = v))
     }
 }
 

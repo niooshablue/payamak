@@ -2,16 +2,21 @@ package ir.payamak.app.ui
 
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
@@ -23,6 +28,8 @@ import ir.payamak.app.data.ConversationRow
 import ir.payamak.app.data.SmsType
 import ir.payamak.app.sms.Fa
 import ir.payamak.app.sms.Jalali
+import ir.payamak.app.sms.Phone
+import android.widget.Toast
 import ir.payamak.app.sms.Repo
 import kotlinx.coroutines.launch
 
@@ -33,10 +40,14 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val sync by app.sync.state.collectAsState()
     val settings by app.settings.flow.collectAsState(initial = AppSettings())
-    val visibleTabs = buildList { add(0 to "گفتگوها"); if (settings.showArchiveTab) add(1 to "بایگانی"); if (settings.showBlockedTab) add(2 to "مسدود شده") }
+    val visibleTabs = buildList {
+        add(0 to "گفتگوها"); add(3 to "علاقه‌مندی")
+        if (settings.showArchiveTab) add(1 to "بایگانی"); if (settings.showBlockedTab) add(2 to "مسدود شده")
+    }
     LaunchedEffect(settings.showArchiveTab, settings.showBlockedTab) { if (visibleTabs.none { it.first == tab }) tab = 0 }
     var selected by remember { mutableStateOf<ConversationRow?>(null) }
     var confirmDelete by remember { mutableStateOf<ConversationRow?>(null) }
+    var confirmDeleteAll by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val def = rememberDefaultState()
@@ -72,23 +83,84 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onNew, icon = { Icon(Icons.Default.Edit, null) }, text = { Text("پیام جدید") })
+            FloatingActionButton(
+                onClick = onNew, shape = CircleShape, modifier = Modifier.padding(bottom = 92.dp),
+                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                Icon(Icons.Default.Edit, "پیام جدید")
+            }
         }
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
             if (tab == 0) DefaultBanner(def)
             Box(Modifier.weight(1f)) {
                 key(tab) {
-                    val items = (when (tab) { 0 -> vm.conversations; 1 -> vm.archived; else -> vm.blocked }).collectAsLazyPagingItems()
-                    if (items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading && !sync.running) {
+                    val items = (when (tab) { 0 -> vm.conversations; 1 -> vm.archived; 2 -> vm.blocked; else -> vm.favorites }).collectAsLazyPagingItems()
+                    val refresh = items.loadState.refresh
+                    if (items.itemCount == 0 && refresh is LoadState.Loading && !sync.running) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    } else if (items.itemCount == 0 && refresh is LoadState.NotLoading && !sync.running) {
                         EmptyState(
-                            when (tab) { 0 -> Icons.Default.Forum; 1 -> Icons.Default.Archive; else -> Icons.Default.Shield },
-                            when (tab) { 0 -> "هنوز پیامکی وجود ندارد"; 1 -> "گفتگوی بایگانی‌شده‌ای نیست"; else -> "پیامک مسدودشده‌ای نیست" }
+                            when (tab) { 0 -> Icons.Default.Forum; 1 -> Icons.Default.Archive; 2 -> Icons.Default.Shield; else -> Icons.Default.Star },
+                            when (tab) { 0 -> "هنوز پیامکی وجود ندارد"; 1 -> "گفتگوی بایگانی‌شده‌ای نیست"; 2 -> "پیامک مسدودشده‌ای نیست"; else -> "هنوز گفتگویی به علاقه‌مندی‌ها اضافه نشده" }
                         )
                     } else {
-                        LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                        LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 118.dp)) {
+                            if (tab == 2) item(key = "delete-all") { DeleteAllBlockedCard(onClick = { confirmDeleteAll = true }) }
                             items(count = items.itemCount, key = items.itemKey { it.threadKey }) { i ->
-                                items[i]?.let { row -> ConversationItem(row, onClick = { onOpen(row.threadKey, row.address) }, onLong = { selected = row }) }
+                                items[i]?.let { row ->
+                                    val currentRow by rememberUpdatedState(row)
+                                    val startAction by rememberUpdatedState(settings.swipeLeft)
+                                    val endAction by rememberUpdatedState(settings.swipeRight)
+                                    val archived = tab == 1
+                                    val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+                                        when {
+                                            v == SwipeToDismissBoxValue.StartToEnd && startAction != 2 -> {
+                                                val r = currentRow
+                                                scope.launch {
+                                                    if (startAction == 1) Repo.setPinned(app, r.threadKey, !r.pinned)
+                                                    else Repo.setArchived(app, r.threadKey, !archived)
+                                                }
+                                                startAction == 0
+                                            }
+                                            v == SwipeToDismissBoxValue.EndToStart && endAction != 2 -> {
+                                                val r = currentRow
+                                                scope.launch {
+                                                    if (endAction == 1) Repo.setPinned(app, r.threadKey, !r.pinned)
+                                                    else Repo.setArchived(app, r.threadKey, !archived)
+                                                }
+                                                endAction == 0
+                                            }
+                                            else -> false
+                                        }
+                                    })
+                                    SwipeToDismissBox(
+                                        state = dismiss,
+                                        modifier = Modifier.animateItem(),
+                                        enableDismissFromStartToEnd = tab != 2 && startAction != 2,
+                                        enableDismissFromEndToStart = tab != 2 && endAction != 2,
+                                        backgroundContent = {
+                                            val act = if (dismiss.targetValue == SwipeToDismissBoxValue.EndToStart) endAction else startAction
+                                            val pin = act == 1
+                                            Box(
+                                                Modifier.fillMaxSize().background(
+                                                    when {
+                                                        pin -> MaterialTheme.colorScheme.tertiaryContainer
+                                                        archived -> MaterialTheme.colorScheme.secondaryContainer
+                                                        else -> MaterialTheme.colorScheme.primaryContainer
+                                                    }
+                                                ),
+                                                contentAlignment = Alignment.Center
+                                            ) { }
+                                        }
+                                    ) {
+                                        ConversationItem(
+                                            row, unreadStyle = row.unread > 0,
+                                            onClick = { onOpen(row.threadKey, row.address) },
+                                            onLong = { selected = row }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -103,12 +175,20 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
             title = { Text(rememberContactName(row.address)) },
             text = {
                 Column {
+                    TextButton(onClick = { scope.launch { Repo.setFavorite(app, row.threadKey, !row.favorite) }; selected = null }) {
+                        Text(if (row.favorite) "حذف از علاقه‌مندی‌ها" else "افزودن به علاقه‌مندی‌ها", color = MaterialTheme.colorScheme.primary)
+                    }
                     TextButton(onClick = { scope.launch { Repo.setPinned(app, row.threadKey, !row.pinned) }; selected = null }) {
                         Text(if (row.pinned) "برداشتن سنجاق" else "سنجاق‌کردن")
                     }
                     TextButton(onClick = { scope.launch { Repo.setArchived(app, row.threadKey, tab != 1) }; selected = null }) {
                         Text(if (tab == 1) "خروج از بایگانی" else "بایگانی")
                     }
+                    if (tab == 2 && Phone.isReplyable(row.address)) TextButton(onClick = {
+                        scope.launch { Repo.whitelist(app, row.address) }
+                        Toast.makeText(app, "به لیست سفید اضافه شد؛ پیامک‌های جدید این شماره دریافت می‌شود", Toast.LENGTH_LONG).show()
+                        selected = null
+                    }) { Text("افزودن به لیست سفید (دریافت مجدد پیامک‌ها)") }
                     TextButton(onClick = { confirmDelete = row; selected = null }) { Text("حذف گفتگو", color = MaterialTheme.colorScheme.error) }
                 }
             },
@@ -126,21 +206,48 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("انصراف") } }
         )
     }
+
+    if (confirmDeleteAll) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAll = false },
+            title = { Text("حذف همه پیامک‌های مسدودشده") },
+            text = {
+                Text(
+                    if (def.isDefault) "همه‌ی پیامک‌های مسدودشده برای همیشه از خود گوشی حذف می‌شوند و قابل بازگشت نیستند."
+                    else "همه‌ی پیامک‌های مسدودشده از داخل این برنامه حذف می‌شوند؛ برای حذف واقعی از خود گوشی، برنامه را پیش‌فرض کنید."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteAll = false
+                    scope.launch {
+                        val n = Repo.deleteAllBlocked(app)
+                        Toast.makeText(app, "${Fa.digits(n.toString())} پیامک مسدودشده حذف شد", Toast.LENGTH_LONG).show()
+                    }
+                }) { Text("حذف همه", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteAll = false }) { Text("انصراف") } }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ConversationItem(row: ConversationRow, onClick: () -> Unit, onLong: () -> Unit) {
+fun ConversationItem(row: ConversationRow, unreadStyle: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
     val name = rememberContactName(row.address)
     Row(
-        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Avatar(name)
+        Avatar(name, 52.dp)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (row.favorite) { Icon(Icons.Default.Star, null, Modifier.size(14.dp), tint = Color(0xFFF9A825)); Spacer(Modifier.width(4.dp)) }
                 if (row.pinned) { Icon(Icons.Default.PushPin, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(4.dp)) }
-                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (unreadStyle) FontWeight.Bold else FontWeight.SemiBold
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (row.lastType == SmsType.SENT) {
@@ -153,9 +260,43 @@ fun ConversationItem(row: ConversationRow, onClick: () -> Unit, onLong: () -> Un
                 )
             }
         }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(Jalali.smart(row.lastDate), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
-            if (row.unread > 0) Badge { Text(Fa.digits(row.unread.toString())) }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                Jalali.smart(row.lastDate), style = MaterialTheme.typography.labelMedium,
+                color = if (unreadStyle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+            )
+            if (row.unread > 0) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+                    Text(
+                        Fa.digits(row.unread.toString()),
+                        Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeleteAllBlockedCard(onClick: () -> Unit) {
+    val blockedMsgs by LocalContext.current.app.db.smsDao().blockedCount().collectAsState(initial = 0)
+    if (blockedMsgs <= 0) return
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        onClick = onClick
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Default.DeleteSweep, null, tint = MaterialTheme.colorScheme.onErrorContainer)
+            Column(Modifier.weight(1f)) {
+                Text("حذف همه پیامک‌های مسدودشده", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                Text(
+                    "${Fa.digits(blockedMsgs.toString())} پیامک تبلیغاتی مسدودشده دارید",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
+                )
+            }
+            Icon(Icons.Default.ChevronLeft, null, tint = MaterialTheme.colorScheme.onErrorContainer)
         }
     }
 }

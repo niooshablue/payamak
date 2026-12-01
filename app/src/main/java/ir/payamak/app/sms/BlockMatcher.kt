@@ -6,7 +6,11 @@ import ir.payamak.app.data.RuleKind
 class BlockMatcher(rules: List<BlockRule>) {
     private class C(val kind: Int, val text: String, val regex: Regex?)
 
-    private val list: List<C> = rules.filter { it.enabled }.mapNotNull { r ->
+    private val whitelist: List<C> = rules.filter { it.enabled && it.kind == RuleKind.WHITELIST }.mapNotNull { r ->
+        try { C(r.kind, patternCore(r.pattern), null) } catch (e: Exception) { null }
+    }
+
+    private val list: List<C> = rules.filter { it.enabled && it.kind != RuleKind.WHITELIST }.mapNotNull { r ->
         try {
             when (r.kind) {
                 RuleKind.REGEX -> C(r.kind, r.pattern, Regex(r.pattern, RegexOption.IGNORE_CASE))
@@ -18,6 +22,11 @@ class BlockMatcher(rules: List<BlockRule>) {
     }
 
     fun isBlocked(address: String, body: String): Boolean {
+        if (whitelist.isNotEmpty()) {
+            val wv = variants(address)
+            val wlower = address.trim().lowercase()
+            if (whitelist.any { w -> wlower == w.text || wv.any { it == w.text } }) return false
+        }
         if (list.isEmpty()) return false
         val v = variants(address)
         val lower = address.trim().lowercase()

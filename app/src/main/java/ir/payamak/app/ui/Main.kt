@@ -16,7 +16,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -24,6 +32,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextAlign
@@ -46,6 +57,7 @@ import ir.payamak.app.App
 import ir.payamak.app.app
 import ir.payamak.app.data.AppSettings
 import ir.payamak.app.sms.ContactNames
+import ir.payamak.app.sms.Fa
 import ir.payamak.app.sms.Phone
 import ir.payamak.app.sms.has
 import ir.payamak.app.sms.vmFactory
@@ -94,6 +106,7 @@ class ListsVM(private val a: App) : ViewModel() {
     val conversations = Pager(pagingCfg) { a.db.smsDao().conversations(false, false) }.flow.cachedIn(viewModelScope)
     val archived = Pager(pagingCfg) { a.db.smsDao().conversations(false, true) }.flow.cachedIn(viewModelScope)
     val blocked = Pager(pagingCfg) { a.db.smsDao().conversations(true, false) }.flow.cachedIn(viewModelScope)
+    val favorites = Pager(pagingCfg) { a.db.smsDao().favoriteConversations() }.flow.cachedIn(viewModelScope)
     val statusFilter = MutableStateFlow(-1)
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -185,7 +198,13 @@ fun AppNav() {
         }
     }
 
-    NavHost(nav, startDestination = "main") {
+    NavHost(
+        nav, startDestination = "main",
+        enterTransition = { fadeIn(tween(240)) + scaleIn(initialScale = 0.94f, animationSpec = tween(240)) },
+        exitTransition = { fadeOut(tween(160)) },
+        popEnterTransition = { fadeIn(tween(240)) },
+        popExitTransition = { fadeOut(tween(160)) + scaleOut(targetScale = 0.94f, animationSpec = tween(240)) }
+    ) {
         composable("main") {
             MainScreen(listsVm, onOpen = { k, a -> openChat(k, a) }, onSearch = { nav.navigate("search") }, onNew = { nav.navigate("new") }, onReports = { nav.navigate("reports") })
         }
@@ -219,6 +238,7 @@ fun AppNav() {
 fun MainScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch: () -> Unit, onNew: () -> Unit, onReports: () -> Unit) {
     val app = LocalContext.current.app
     val settings by app.settings.flow.collectAsState(initial = AppSettings())
+    val unreadTotal by app.db.smsDao().totalUnread().collectAsState(initial = 0)
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showBlocklist by rememberSaveable { mutableStateOf(false) }
     val items = buildList {
@@ -226,21 +246,50 @@ fun MainScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch: () -> Un
         if (settings.showScheduleNav) add(Triple("زمان‌بندی", Icons.Default.Schedule, 1))
         add(Triple("تنظیمات", Icons.Default.Settings, 2))
     }
-    Scaffold(contentWindowInsets = NoInsets, bottomBar = {
-        NavigationBar {
-            items.forEach { (label, icon, i) ->
-                NavigationBarItem(selected = !showBlocklist && tab == i, onClick = { tab = i; showBlocklist = false },
-                    icon = { Icon(icon, label) }, label = { Text(label, maxLines = 1) })
+    Box(Modifier.fillMaxSize()) {
+        when {
+            showBlocklist -> BlocklistScreen(onBack = { showBlocklist = false })
+            tab == 0 -> ConversationsScreen(vm, onOpen, onSearch, onNew)
+            tab == 1 && settings.showScheduleNav -> ScheduledScreen()
+            else -> SettingsScreen(onReports = onReports, onBlocklist = { showBlocklist = true })
+        }
+        Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 18.dp, vertical = 10.dp)) {
+            Surface(
+                shape = RoundedCornerShape(30.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 3.dp,
+                shadowElevation = 6.dp
+            ) {
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    items.forEach { (label, icon, i) ->
+                        PillNavItem(label, icon, selected = !showBlocklist && tab == i, onClick = { tab = i; showBlocklist = false }, badge = if (label == "گفتگوها") unreadTotal else 0)
+                    }
+                }
             }
         }
-    }) { inner ->
-        Box(Modifier.padding(inner).consumeWindowInsets(inner)) {
-            when {
-                showBlocklist -> BlocklistScreen(onBack = { showBlocklist = false })
-                tab == 0 -> ConversationsScreen(vm, onOpen, onSearch, onNew)
-                tab == 1 && settings.showScheduleNav -> ScheduledScreen()
-                else -> SettingsScreen(onReports = onReports, onBlocklist = { showBlocklist = true })
-            }
+    }
+}
+
+@Composable
+private fun PillNavItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit, badge: Int = 0) {
+    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (label == "گفتگوها" && badge > 0) {
+            BadgedBox(badge = { Badge { Text(Fa.digits(badge.toString())) } }) { Icon(icon, label, tint = fg) }
+        } else {
+            Icon(icon, label, tint = fg)
+        }
+        androidx.compose.animation.AnimatedVisibility(selected) {
+            Text(label, maxLines = 1, color = fg, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

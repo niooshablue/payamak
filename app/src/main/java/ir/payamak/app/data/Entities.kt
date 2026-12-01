@@ -14,7 +14,7 @@ object Status {
 }
 
 object SmsType { const val INBOX = 1; const val SENT = 2 }
-object RuleKind { const val EXACT = 0; const val PREFIX = 1; const val REGEX = 2; const val BODY = 3; const val BODY_REGEX = 4 }
+object RuleKind { const val EXACT = 0; const val PREFIX = 1; const val REGEX = 2; const val BODY = 3; const val BODY_REGEX = 4; const val WHITELIST = 5 }
 
 
 @Entity(
@@ -44,7 +44,7 @@ data class SmsEntity(
 )
 
 @Entity(tableName = "thread_prefs")
-data class ThreadPref(@PrimaryKey val threadKey: String, val pinned: Boolean = false, val archived: Boolean = false)
+data class ThreadPref(@PrimaryKey val threadKey: String, val pinned: Boolean = false, val archived: Boolean = false, val favorite: Boolean = false)
 
 /** خلاصه‌ی هر گفتگو؛ برای نمایش سریع لیست پیام‌دهندگان (یک ردیف به ازای هر شماره و وضعیت مسدودی). */
 @Entity(tableName = "conv", primaryKeys = ["threadKey", "blocked"], indices = [Index(value = ["blocked", "lastDate"])])
@@ -61,6 +61,14 @@ data class Conv(
 
 @Entity(tableName = "templates")
 data class Template(@PrimaryKey(autoGenerate = true) val id: Long = 0, val text: String)
+
+/** یادداشت شخصی کاربر روی هر پیامک؛ جدا از جدول پیام‌ها تا همگام‌سازی دست‌نخورده بماند. */
+@Entity(tableName = "message_notes")
+data class MessageNote(
+    @PrimaryKey val smsId: Long,
+    val note: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
 
 @Entity(tableName = "block_rules")
 data class BlockRule(
@@ -91,7 +99,8 @@ data class ConversationRow(
     val lastType: Int,
     val lastStatus: Int,
     val unread: Int,
-    val pinned: Boolean
+    val pinned: Boolean,
+    val favorite: Boolean
 )
 
 data class StatusCount(val status: Int, val cnt: Int)

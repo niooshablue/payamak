@@ -32,7 +32,7 @@ fun rememberContactName(address: String): String {
 fun Avatar(name: String, size: Dp = 46.dp) {
     val palette = listOf(0xFF26A69A, 0xFF5C6BC0, 0xFFEF6C00, 0xFF8E24AA, 0xFF2E7D32, 0xFFC2185B, 0xFF0277BD)
     val c = Color(palette[(name.hashCode() and 0x7fffffff) % palette.size])
-    Box(Modifier.size(size).clip(CircleShape).background(c), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(avatarShapeFor(LocalDesign.current)).background(c), contentAlignment = Alignment.Center) {
         val ch = name.firstOrNull { it.isLetter() }
         if (ch != null) Text(ch.uppercase(), color = Color.White, style = MaterialTheme.typography.titleMedium)
         else Icon(Icons.Default.Person, null, tint = Color.White)
@@ -42,9 +42,16 @@ fun Avatar(name: String, size: Dp = 46.dp) {
 @Composable
 fun EmptyState(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.outline)
-        Spacer(Modifier.height(12.dp))
-        Text(text, color = MaterialTheme.colorScheme.outline, textAlign = TextAlign.Center)
+        Box(contentAlignment = Alignment.Center) {
+            Surface(
+                modifier = Modifier.size(112.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {}
+            Icon(icon, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f))
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 

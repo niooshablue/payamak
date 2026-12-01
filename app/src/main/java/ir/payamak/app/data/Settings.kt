@@ -13,7 +13,8 @@ data class AppSettings(
     val design: Int = 0, val showArchiveTab: Boolean = true, val showBlockedTab: Boolean = true,
     val showScheduleNav: Boolean = true, val showReportsNav: Boolean = true,
     val delayedSend: Boolean = false, val primaryColor: Long = 0L, val backgroundColor: Long = 0L,
-    val cardColor: Long = 0L, val textColor: Long = 0L
+    val cardColor: Long = 0L, val textColor: Long = 0L,
+    val swipeLeft: Int = 0, val swipeRight: Int = 0
 )
 
 class SettingsStore(private val ctx: Context) {
@@ -30,12 +31,15 @@ class SettingsStore(private val ctx: Context) {
     private val BACKGROUND = longPreferencesKey("custom_background")
     private val CARD = longPreferencesKey("custom_card")
     private val TEXT = longPreferencesKey("custom_text")
+    private val SWIPE_LEFT = intPreferencesKey("swipe_left")
+    private val SWIPE_RIGHT = intPreferencesKey("swipe_right")
 
     val flow: Flow<AppSettings> = ctx.dataStore.data.map {
         AppSettings(it[FONT] ?: "vazirmatn", it[SCALE] ?: 1f, it[THEME] ?: 0,
             it[DESIGN] ?: 0, it[ARCHIVE] ?: true, it[BLOCKED] ?: true,
             it[SCHEDULE] ?: true, it[REPORTS] ?: true, it[DELAYED] ?: false,
-            it[PRIMARY] ?: 0L, it[BACKGROUND] ?: 0L, it[CARD] ?: 0L, it[TEXT] ?: 0L)
+            it[PRIMARY] ?: 0L, it[BACKGROUND] ?: 0L, it[CARD] ?: 0L, it[TEXT] ?: 0L,
+            it[SWIPE_LEFT] ?: 0, it[SWIPE_RIGHT] ?: 0)
     }
 
     suspend fun setFont(v: String) { ctx.dataStore.edit { it[FONT] = v } }
@@ -47,6 +51,8 @@ class SettingsStore(private val ctx: Context) {
     suspend fun setScheduleNav(v: Boolean) { ctx.dataStore.edit { it[SCHEDULE] = v } }
     suspend fun setReportsNav(v: Boolean) { ctx.dataStore.edit { it[REPORTS] = v } }
     suspend fun setDelayedSend(v: Boolean) { ctx.dataStore.edit { it[DELAYED] = v } }
+    suspend fun setSwipeLeft(v: Int) { ctx.dataStore.edit { it[SWIPE_LEFT] = v } }
+    suspend fun setSwipeRight(v: Int) { ctx.dataStore.edit { it[SWIPE_RIGHT] = v } }
     suspend fun setColors(primary: Long, background: Long, card: Long, text: Long) { ctx.dataStore.edit { it[PRIMARY] = primary; it[BACKGROUND] = background; it[CARD] = card; it[TEXT] = text } }
 }
 

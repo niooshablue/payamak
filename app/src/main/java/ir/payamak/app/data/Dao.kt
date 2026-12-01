@@ -29,13 +29,29 @@ interface SmsDao {
 
     @Query(
         "SELECT c.threadKey AS threadKey, c.address AS address, c.lastBody AS lastBody, c.lastDate AS lastDate, " +
-        "c.lastType AS lastType, c.lastStatus AS lastStatus, c.unread AS unread, COALESCE(p.pinned, 0) AS pinned " +
+        "c.lastType AS lastType, c.lastStatus AS lastStatus, c.unread AS unread, COALESCE(p.pinned, 0) AS pinned, " +
+        "COALESCE(p.favorite, 0) AS favorite " +
         "FROM conv c LEFT JOIN thread_prefs p ON p.threadKey = c.threadKey " +
         "WHERE c.blocked = :blocked AND COALESCE(p.archived, 0) = :archived ORDER BY pinned DESC, c.lastDate DESC"
     )
     fun conversations(blocked: Boolean, archived: Boolean): PagingSource<Int, ConversationRow>
 
-    @Query("SELECT * FROM sms WHERE normalized = :key AND body LIKE '%' || :q || '%' ESCAPE '\\' ORDER BY date DESC, id DESC")
+    @Query(
+        "SELECT c.threadKey AS threadKey, c.address AS address, c.lastBody AS lastBody, c.lastDate AS lastDate, " +
+        "c.lastType AS lastType, c.lastStatus AS lastStatus, c.unread AS unread, COALESCE(p.pinned, 0) AS pinned, " +
+        "COALESCE(p.favorite, 0) AS favorite " +
+        "FROM conv c LEFT JOIN thread_prefs p ON p.threadKey = c.threadKey " +
+        "WHERE c.blocked = 0 AND COALESCE(p.favorite, 0) = 1 ORDER BY c.lastDate DESC"
+    )
+    fun favoriteConversations(): PagingSource<Int, ConversationRow>
+
+    @Query(
+        "SELECT COALESCE(SUM(c.unread), 0) FROM conv c LEFT JOIN thread_prefs p ON p.threadKey = c.threadKey " +
+        "WHERE c.blocked = 0 AND COALESCE(p.archived, 0) = 0"
+    )
+    fun totalUnread(): Flow<Int>
+
+    @Query("SELECT * FROM sms WHERE normalized = :key AND (body LIKE '%' || :q || '%' ESCAPE '\\' OR id IN (SELECT smsId FROM message_notes WHERE note LIKE '%' || :q || '%' ESCAPE '\\')) ORDER BY date DESC, id DESC")
     fun searchThread(key: String, q: String): PagingSource<Int, SmsEntity>
 
     // --- نگه‌داری جدول خلاصه‌ی گفتگوها ---
@@ -87,6 +103,18 @@ interface SmsDao {
     @Query("SELECT status AS status, COUNT(*) AS cnt FROM sms WHERE type = 2 GROUP BY status")
     fun statusCounts(): Flow<List<StatusCount>>
 
+    @Query("SELECT COUNT(*) FROM sms WHERE isBlocked = 1")
+    fun blockedCount(): Flow<Int>
+
+    @Query("SELECT providerId FROM sms WHERE isBlocked = 1 AND providerId IS NOT NULL")
+    suspend fun blockedProviderIds(): List<Long>
+
+    @Query("DELETE FROM sms WHERE isBlocked = 1")
+    suspend fun deleteBlockedAll()
+
+    @Query("DELETE FROM conv WHERE blocked = 1")
+    suspend fun deleteBlockedConvs()
+
     @Query("SELECT providerId FROM sms WHERE normalized = :key AND type = 1 AND read = 0 AND providerId > 0")
     suspend fun unreadProviderIds(key: String): List<Long>
 
@@ -107,6 +135,9 @@ interface SmsDao {
 
     @Query("UPDATE sms SET status = :status, deliveredAt = :t WHERE id = :id")
     suspend fun markDelivered(id: Long, status: Int, t: Long)
+
+    @Query("UPDATE sms SET isBlocked = 0 WHERE normalized = :key AND isBlocked = 1")
+    suspend fun unblockThread(key: String)
 
     @Query("SELECT providerId FROM sms WHERE normalized = :key AND providerId IS NOT NULL")
     suspend fun providerIdsFor(key: String): List<Long>
@@ -208,6 +239,30 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+@Dao
+interface NoteDao {
+    @Query("SELECT * FROM message_notes WHERE smsId = :smsId")
+    fun watch(smsId: Long): Flow<MessageNote?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(n: MessageNote)
+
+    @Query("DELETE FROM message_notes WHERE smsId = :smsId")
+    suspend fun delete(smsId: Long)
+}
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `thread_prefs` ADD COLUMN `favorite` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `message_notes` (`smsId` INTEGER NOT NULL, `note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`smsId`))")
+    }
+}
+
 val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("DELETE FROM sms WHERE isMms = 1")
@@ -226,12 +281,13 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
 }
 
 @Database(
-    entities = [SmsEntity::class, Conv::class, ThreadPref::class, Template::class, BlockRule::class, ScheduledSms::class],
-    version = 3, exportSchema = false
+    entities = [SmsEntity::class, Conv::class, ThreadPref::class, Template::class, BlockRule::class, ScheduledSms::class, MessageNote::class],
+    version = 5, exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun smsDao(): SmsDao
     abstract fun extraDao(): ExtraDao
     abstract fun blockDao(): BlockDao
     abstract fun scheduledDao(): ScheduledDao
+    abstract fun noteDao(): NoteDao
 }
