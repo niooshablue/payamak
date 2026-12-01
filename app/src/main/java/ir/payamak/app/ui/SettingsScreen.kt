@@ -3,6 +3,7 @@ package ir.payamak.app.ui
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -39,6 +40,9 @@ fun SettingsScreen(onReports: () -> Unit, onBlocklist: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var templatesOpen by remember { mutableStateOf(false) }
+    var customLabel by remember { mutableStateOf<String?>(null) }
+    var customInit by remember { mutableLongStateOf(0xFF888888L) }
+    var customUpdate by remember { mutableStateOf<(Long) -> Unit>({}) }
 
     fun toast(m: String) = Toast.makeText(ctx, m, Toast.LENGTH_LONG).show()
 
@@ -60,7 +64,7 @@ fun SettingsScreen(onReports: () -> Unit, onBlocklist: () -> Unit) {
     }
 
     Scaffold(contentWindowInsets = NoInsets, topBar = { TopAppBar(title = { Text("تنظیمات") }) }) { inner ->
-        Column(Modifier.padding(inner).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.padding(inner).verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = LocalBottomBarPadding.current), verticalArrangement = Arrangement.spacedBy(16.dp)) {
 
             Card(colors = CardDefaults.cardColors(containerColor = if (def.isDefault) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -164,7 +168,7 @@ fun SettingsScreen(onReports: () -> Unit, onBlocklist: () -> Unit) {
 
             Text("رنگ‌بندی", style = MaterialTheme.typography.titleMedium)
             Text("رنگ اصلی، پس‌زمینه، کارت‌ها و نوشته‌ها را جداگانه تنظیم کنید.", style = MaterialTheme.typography.bodySmall)
-            val swatches = listOf(0xFF00796B, 0xFF245BDB, 0xFF1677C8, 0xFFB43D70, 0xFF9A5B12, 0xFF30343B, 0xFF6750A4)
+            val swatches = listOf(0xFF00796B, 0xFF245BDB, 0xFF1677C8, 0xFFB43D70, 0xFF9A5B12, 0xFF30343B, 0xFF6750A4, 0xFF2E7D32, 0xFFEF6C00, 0xFF0277BD)
             @Composable fun colorRow(label: String, selected: Long, update: (Long) -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(label, style = MaterialTheme.typography.labelLarge)
@@ -174,14 +178,50 @@ fun SettingsScreen(onReports: () -> Unit, onBlocklist: () -> Unit) {
                                 color = androidx.compose.ui.graphics.Color(color), shape = MaterialTheme.shapes.large,
                                 border = if (selected == color) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface) else null) {}
                         }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { customInit = if (selected != 0L) selected else 0xFF888888L; customUpdate = update; customLabel = label }) { Text("رنگ سفارشی") }
                         TextButton(onClick = { update(0L) }) { Text("پیش‌فرض") }
                     }
                 }
+            }
+            @Composable fun colorSlider(label: String, value: Int, change: (Int) -> Unit) {
+                Text("$label: ${Fa.digits(value.toString())}", style = MaterialTheme.typography.labelLarge)
+                Slider(value = value.toFloat(), onValueChange = { change(it.toInt()) }, valueRange = 0f..255f)
             }
             colorRow("رنگ اصلی", s.primaryColor) { v -> scope.launch { app.settings.setColors(v, s.backgroundColor, s.cardColor, s.textColor) } }
             colorRow("پس‌زمینه", s.backgroundColor) { v -> scope.launch { app.settings.setColors(s.primaryColor, v, s.cardColor, s.textColor) } }
             colorRow("کارت‌ها", s.cardColor) { v -> scope.launch { app.settings.setColors(s.primaryColor, s.backgroundColor, v, s.textColor) } }
             colorRow("نوشته‌ها", s.textColor) { v -> scope.launch { app.settings.setColors(s.primaryColor, s.backgroundColor, s.cardColor, v) } }
+            TextButton(onClick = { scope.launch { app.settings.setColors(0L, 0L, 0L, 0L) } }) { Text("بازنشانی همه رنگ‌ها") }
+
+            customLabel?.let { label ->
+                var r by remember(label) { mutableIntStateOf(((customInit shr 16) and 0xFF).toInt()) }
+                var g by remember(label) { mutableIntStateOf(((customInit shr 8) and 0xFF).toInt()) }
+                var b by remember(label) { mutableIntStateOf((customInit and 0xFF).toInt()) }
+                AlertDialog(
+                    onDismissRequest = { customLabel = null },
+                    title = { Text("رنگ سفارشی: $label") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(
+                                Modifier.fillMaxWidth().height(48.dp)
+                                    .background(androidx.compose.ui.graphics.Color(r, g, b), MaterialTheme.shapes.large)
+                            )
+                            colorSlider("قرمز", r) { r = it }
+                            colorSlider("سبز", g) { g = it }
+                            colorSlider("آبی", b) { b = it }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val rgb = ((0xFF shl 24) or (r shl 16) or (g shl 8) or b).toLong() and 0xFFFFFFFFL
+                            customUpdate(rgb); customLabel = null
+                        }) { Text("اعمال") }
+                    },
+                    dismissButton = { TextButton(onClick = { customLabel = null }) { Text("انصراف") } }
+                )
+            }
 
             Text("پوسته", style = MaterialTheme.typography.titleMedium)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
