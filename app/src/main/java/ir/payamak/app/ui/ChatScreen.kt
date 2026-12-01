@@ -229,6 +229,9 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                                 }
                                 toast(ctx, if (exactBlock != null) "شماره از مسدودی خارج شد" else "شماره مسدود شد")
                             })
+                            DropdownMenuItem(text = { Text(if (pref?.favorite == true) "حذف از علاقه‌مندی‌ها" else "افزودن به علاقه‌مندی‌ها") }, onClick = {
+                                menu = false; scope.launch { Repo.setFavorite(app, key, pref?.favorite != true) }
+                            })
                             if (canReply) DropdownMenuItem(text = { Text("افزودن به لیست سفید (همیشه دریافت)") }, onClick = {
                                 menu = false
                                 app.scope.launch { Repo.whitelist(app, addr) }
@@ -563,10 +566,7 @@ fun Bubble(m: SmsEntity, sims: List<SimInfo>, hl: String, onLong: () -> Unit, on
     val out = m.type == SmsType.SENT
     val bg = if (out) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
     val fg = if (out) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    val shape = RoundedCornerShape(
-        topStart = 16.dp, topEnd = 16.dp,
-        bottomStart = if (out) 5.dp else 16.dp, bottomEnd = if (out) 16.dp else 5.dp
-    )
+    val shape = bubbleShapeFor(LocalDesign.current, out)
     val code = remember(m.id, m.body) { if (!out) Otp.find(m.body) else null }
     val hlColor = MaterialTheme.colorScheme.tertiaryContainer
     val app = ctx.app

@@ -123,6 +123,11 @@ object Repo {
         val p = app.db.extraDao().pref(key) ?: ThreadPref(key)
         app.db.extraDao().setPref(p.copy(archived = v))
     }
+
+    suspend fun setFavorite(app: App, key: String, v: Boolean) {
+        val p = app.db.extraDao().pref(key) ?: ThreadPref(key)
+        app.db.extraDao().setPref(p.copy(favorite = v))
+    }
 }
 
 /** پشتیبان‌گیری و بازیابی پیامک‌ها (JSON). */

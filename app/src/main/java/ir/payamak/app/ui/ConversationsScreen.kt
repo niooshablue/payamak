@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,7 +40,10 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val sync by app.sync.state.collectAsState()
     val settings by app.settings.flow.collectAsState(initial = AppSettings())
-    val visibleTabs = buildList { add(0 to "گفتگوها"); if (settings.showArchiveTab) add(1 to "بایگانی"); if (settings.showBlockedTab) add(2 to "مسدود شده") }
+    val visibleTabs = buildList {
+        add(0 to "گفتگوها"); add(3 to "علاقه‌مندی")
+        if (settings.showArchiveTab) add(1 to "بایگانی"); if (settings.showBlockedTab) add(2 to "مسدود شده")
+    }
     LaunchedEffect(settings.showArchiveTab, settings.showBlockedTab) { if (visibleTabs.none { it.first == tab }) tab = 0 }
     var selected by remember { mutableStateOf<ConversationRow?>(null) }
     var confirmDelete by remember { mutableStateOf<ConversationRow?>(null) }
@@ -88,14 +92,14 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
             if (tab == 0) DefaultBanner(def)
             Box(Modifier.weight(1f)) {
                 key(tab) {
-                    val items = (when (tab) { 0 -> vm.conversations; 1 -> vm.archived; else -> vm.blocked }).collectAsLazyPagingItems()
+                    val items = (when (tab) { 0 -> vm.conversations; 1 -> vm.archived; 2 -> vm.blocked; else -> vm.favorites }).collectAsLazyPagingItems()
                     val refresh = items.loadState.refresh
                     if (items.itemCount == 0 && refresh is LoadState.Loading && !sync.running) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                     } else if (items.itemCount == 0 && refresh is LoadState.NotLoading && !sync.running) {
                         EmptyState(
-                            when (tab) { 0 -> Icons.Default.Forum; 1 -> Icons.Default.Archive; else -> Icons.Default.Shield },
-                            when (tab) { 0 -> "هنوز پیامکی وجود ندارد"; 1 -> "گفتگوی بایگانی‌شده‌ای نیست"; else -> "پیامک مسدودشده‌ای نیست" }
+                            when (tab) { 0 -> Icons.Default.Forum; 1 -> Icons.Default.Archive; 2 -> Icons.Default.Shield; else -> Icons.Default.Star },
+                            when (tab) { 0 -> "هنوز پیامکی وجود ندارد"; 1 -> "گفتگوی بایگانی‌شده‌ای نیست"; 2 -> "پیامک مسدودشده‌ای نیست"; else -> "هنوز گفتگویی به علاقه‌مندی‌ها اضافه نشده" }
                         )
                     } else {
                         LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp)) {
@@ -168,6 +172,9 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
             title = { Text(rememberContactName(row.address)) },
             text = {
                 Column {
+                    TextButton(onClick = { scope.launch { Repo.setFavorite(app, row.threadKey, !row.favorite) }; selected = null }) {
+                        Text(if (row.favorite) "حذف از علاقه‌مندی‌ها" else "افزودن به علاقه‌مندی‌ها", color = MaterialTheme.colorScheme.primary)
+                    }
                     TextButton(onClick = { scope.launch { Repo.setPinned(app, row.threadKey, !row.pinned) }; selected = null }) {
                         Text(if (row.pinned) "برداشتن سنجاق" else "سنجاق‌کردن")
                     }
@@ -232,6 +239,7 @@ fun ConversationItem(row: ConversationRow, unreadStyle: Boolean, onClick: () -> 
         Avatar(name, 52.dp)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (row.favorite) { Icon(Icons.Default.Star, null, Modifier.size(14.dp), tint = Color(0xFFF9A825)); Spacer(Modifier.width(4.dp)) }
                 if (row.pinned) { Icon(Icons.Default.PushPin, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(4.dp)) }
                 Text(
                     name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,

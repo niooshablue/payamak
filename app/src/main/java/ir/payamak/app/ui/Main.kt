@@ -16,6 +16,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -100,6 +105,7 @@ class ListsVM(private val a: App) : ViewModel() {
     val conversations = Pager(pagingCfg) { a.db.smsDao().conversations(false, false) }.flow.cachedIn(viewModelScope)
     val archived = Pager(pagingCfg) { a.db.smsDao().conversations(false, true) }.flow.cachedIn(viewModelScope)
     val blocked = Pager(pagingCfg) { a.db.smsDao().conversations(true, false) }.flow.cachedIn(viewModelScope)
+    val favorites = Pager(pagingCfg) { a.db.smsDao().favoriteConversations() }.flow.cachedIn(viewModelScope)
     val statusFilter = MutableStateFlow(-1)
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -191,7 +197,13 @@ fun AppNav() {
         }
     }
 
-    NavHost(nav, startDestination = "main") {
+    NavHost(
+        nav, startDestination = "main",
+        enterTransition = { fadeIn(tween(240)) + scaleIn(initialScale = 0.94f, animationSpec = tween(240)) },
+        exitTransition = { fadeOut(tween(160)) },
+        popEnterTransition = { fadeIn(tween(240)) },
+        popExitTransition = { fadeOut(tween(160)) + scaleOut(targetScale = 0.94f, animationSpec = tween(240)) }
+    ) {
         composable("main") {
             MainScreen(listsVm, onOpen = { k, a -> openChat(k, a) }, onSearch = { nav.navigate("search") }, onNew = { nav.navigate("new") }, onReports = { nav.navigate("reports") })
         }

@@ -44,7 +44,7 @@ data class SmsEntity(
 )
 
 @Entity(tableName = "thread_prefs")
-data class ThreadPref(@PrimaryKey val threadKey: String, val pinned: Boolean = false, val archived: Boolean = false)
+data class ThreadPref(@PrimaryKey val threadKey: String, val pinned: Boolean = false, val archived: Boolean = false, val favorite: Boolean = false)
 
 /** خلاصه‌ی هر گفتگو؛ برای نمایش سریع لیست پیام‌دهندگان (یک ردیف به ازای هر شماره و وضعیت مسدودی). */
 @Entity(tableName = "conv", primaryKeys = ["threadKey", "blocked"], indices = [Index(value = ["blocked", "lastDate"])])
@@ -99,7 +99,8 @@ data class ConversationRow(
     val lastType: Int,
     val lastStatus: Int,
     val unread: Int,
-    val pinned: Boolean
+    val pinned: Boolean,
+    val favorite: Boolean
 )
 
 data class StatusCount(val status: Int, val cnt: Int)

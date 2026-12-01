@@ -4,7 +4,10 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -17,6 +20,21 @@ import ir.payamak.app.R
 import ir.payamak.app.data.AppSettings
 
 data class FontOption(val id: String, val label: String, val family: FontFamily)
+
+val LocalDesign = staticCompositionLocalOf { 0 }
+
+fun bubbleShapeFor(design: Int, out: Boolean): RoundedCornerShape = when (design) {
+    1 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = if (out) 20.dp else 5.dp, bottomEnd = if (out) 5.dp else 20.dp)
+    2 -> RoundedCornerShape(10.dp)
+    3 -> RoundedCornerShape(22.dp)
+    4 -> RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+    else -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = if (out) 5.dp else 16.dp, bottomEnd = if (out) 16.dp else 5.dp)
+}
+
+fun avatarShapeFor(design: Int): RoundedCornerShape = when (design) {
+    2, 4 -> RoundedCornerShape(30)
+    else -> RoundedCornerShape(50)
+}
 
 @OptIn(ExperimentalTextApi::class)
 private fun variable(res: Int) = FontFamily(
@@ -73,12 +91,16 @@ fun PayamakTheme(settings: AppSettings, content: @Composable () -> Unit) {
         5 -> if (Build.VERSION.SDK_INT >= 31) (if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)) else if (dark) DarkColors else LightColors
         else -> if (dark) darkColorScheme(primary = Color(0xFFFFC477), secondary = Color(0xFFD8C1A2)) else lightColorScheme(primary = Color(0xFF9A5B12), secondary = Color(0xFF765B3D))
     }
+    val neutralBg = if (dark) Color(0xFF0F1014) else Color(0xFFFFFFFF)
+    val neutralSurface = if (dark) Color(0xFF17181D) else Color(0xFFF6F7F9)
     val colors = preset.copy(
         primary = settings.primaryColor.takeIf { it != 0L }?.let(::Color) ?: preset.primary,
-        background = settings.backgroundColor.takeIf { it != 0L }?.let(::Color) ?: preset.background,
-        surface = settings.cardColor.takeIf { it != 0L }?.let(::Color) ?: preset.surface,
+        background = settings.backgroundColor.takeIf { it != 0L }?.let(::Color) ?: neutralBg,
+        surface = settings.cardColor.takeIf { it != 0L }?.let(::Color) ?: neutralSurface,
         onSurface = settings.textColor.takeIf { it != 0L }?.let(::Color) ?: preset.onSurface
     )
     val family = (FontOptions.firstOrNull { it.id == settings.font } ?: FontOptions[0]).family
-    MaterialTheme(colorScheme = colors, typography = scaled(family, settings.scale), content = content)
+    androidx.compose.runtime.CompositionLocalProvider(LocalDesign provides settings.design) {
+        MaterialTheme(colorScheme = colors, typography = scaled(family, settings.scale), content = content)
+    }
 }

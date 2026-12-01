@@ -29,11 +29,21 @@ interface SmsDao {
 
     @Query(
         "SELECT c.threadKey AS threadKey, c.address AS address, c.lastBody AS lastBody, c.lastDate AS lastDate, " +
-        "c.lastType AS lastType, c.lastStatus AS lastStatus, c.unread AS unread, COALESCE(p.pinned, 0) AS pinned " +
+        "c.lastType AS lastType, c.lastStatus AS lastStatus, c.unread AS unread, COALESCE(p.pinned, 0) AS pinned, " +
+        "COALESCE(p.favorite, 0) AS favorite " +
         "FROM conv c LEFT JOIN thread_prefs p ON p.threadKey = c.threadKey " +
         "WHERE c.blocked = :blocked AND COALESCE(p.archived, 0) = :archived ORDER BY pinned DESC, c.lastDate DESC"
     )
     fun conversations(blocked: Boolean, archived: Boolean): PagingSource<Int, ConversationRow>
+
+    @Query(
+        "SELECT c.threadKey AS threadKey, c.address AS address, c.lastBody AS lastBody, c.lastDate AS lastDate, " +
+        "c.lastType AS lastType, c.lastStatus AS lastStatus, c.unread AS unread, COALESCE(p.pinned, 0) AS pinned, " +
+        "COALESCE(p.favorite, 0) AS favorite " +
+        "FROM conv c LEFT JOIN thread_prefs p ON p.threadKey = c.threadKey " +
+        "WHERE c.blocked = 0 AND COALESCE(p.favorite, 0) = 1 ORDER BY c.lastDate DESC"
+    )
+    fun favoriteConversations(): PagingSource<Int, ConversationRow>
 
     @Query("SELECT * FROM sms WHERE normalized = :key AND (body LIKE '%' || :q || '%' ESCAPE '\\' OR id IN (SELECT smsId FROM message_notes WHERE note LIKE '%' || :q || '%' ESCAPE '\\')) ORDER BY date DESC, id DESC")
     fun searchThread(key: String, q: String): PagingSource<Int, SmsEntity>
@@ -235,6 +245,12 @@ interface NoteDao {
     suspend fun delete(smsId: Long)
 }
 
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `thread_prefs` ADD COLUMN `favorite` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS `message_notes` (`smsId` INTEGER NOT NULL, `note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`smsId`))")
@@ -260,7 +276,7 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
 
 @Database(
     entities = [SmsEntity::class, Conv::class, ThreadPref::class, Template::class, BlockRule::class, ScheduledSms::class, MessageNote::class],
-    version = 4, exportSchema = false
+    version = 5, exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun smsDao(): SmsDao
