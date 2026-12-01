@@ -45,6 +45,12 @@ interface SmsDao {
     )
     fun favoriteConversations(): PagingSource<Int, ConversationRow>
 
+    @Query(
+        "SELECT COALESCE(SUM(c.unread), 0) FROM conv c LEFT JOIN thread_prefs p ON p.threadKey = c.threadKey " +
+        "WHERE c.blocked = 0 AND COALESCE(p.archived, 0) = 0"
+    )
+    fun totalUnread(): Flow<Int>
+
     @Query("SELECT * FROM sms WHERE normalized = :key AND (body LIKE '%' || :q || '%' ESCAPE '\\' OR id IN (SELECT smsId FROM message_notes WHERE note LIKE '%' || :q || '%' ESCAPE '\\')) ORDER BY date DESC, id DESC")
     fun searchThread(key: String, q: String): PagingSource<Int, SmsEntity>
 

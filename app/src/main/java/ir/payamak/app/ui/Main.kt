@@ -57,6 +57,7 @@ import ir.payamak.app.App
 import ir.payamak.app.app
 import ir.payamak.app.data.AppSettings
 import ir.payamak.app.sms.ContactNames
+import ir.payamak.app.sms.Fa
 import ir.payamak.app.sms.Phone
 import ir.payamak.app.sms.has
 import ir.payamak.app.sms.vmFactory
@@ -237,6 +238,7 @@ fun AppNav() {
 fun MainScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch: () -> Unit, onNew: () -> Unit, onReports: () -> Unit) {
     val app = LocalContext.current.app
     val settings by app.settings.flow.collectAsState(initial = AppSettings())
+    val unreadTotal by app.db.smsDao().totalUnread().collectAsState(initial = 0)
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showBlocklist by rememberSaveable { mutableStateOf(false) }
     val items = buildList {
@@ -260,7 +262,7 @@ fun MainScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch: () -> Un
             ) {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     items.forEach { (label, icon, i) ->
-                        PillNavItem(label, icon, selected = !showBlocklist && tab == i, onClick = { tab = i; showBlocklist = false })
+                        PillNavItem(label, icon, selected = !showBlocklist && tab == i, onClick = { tab = i; showBlocklist = false }, badge = if (label == "گفتگوها") unreadTotal else 0)
                     }
                 }
             }
@@ -269,7 +271,7 @@ fun MainScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch: () -> Un
 }
 
 @Composable
-private fun PillNavItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+private fun PillNavItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit, badge: Int = 0) {
     val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
     val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
@@ -281,7 +283,11 @@ private fun PillNavItem(label: String, icon: ImageVector, selected: Boolean, onC
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Icon(icon, label, tint = fg)
+        if (label == "گفتگوها" && badge > 0) {
+            BadgedBox(badge = { Badge { Text(Fa.digits(badge.toString())) } }) { Icon(icon, label, tint = fg) }
+        } else {
+            Icon(icon, label, tint = fg)
+        }
         androidx.compose.animation.AnimatedVisibility(selected) {
             Text(label, maxLines = 1, color = fg, style = MaterialTheme.typography.labelLarge)
         }

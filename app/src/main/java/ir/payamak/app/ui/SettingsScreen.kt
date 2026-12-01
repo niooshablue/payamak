@@ -3,6 +3,7 @@ package ir.payamak.app.ui
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -149,6 +150,9 @@ private fun SectionTitle(text: String) {
 
 @Composable
 private fun AppearanceSection(s: AppSettings, scope: kotlinx.coroutines.CoroutineScope, app: ir.payamak.app.App) {
+    var customLabel by remember { mutableStateOf<String?>(null) }
+    var customInit by remember { mutableLongStateOf(0xFF888888L) }
+    var customUpdate by remember { mutableStateOf<(Long) -> Unit>({}) }
     SectionTitle("قالب ظاهری برنامه")
     val designs = listOf("کلاسیک", "iPhone 17", "Galaxy S26", "Ocean Pro", "Rose Gold", "متریال یو (سیستم)")
     designs.forEachIndexed { i, label ->
@@ -171,7 +175,7 @@ private fun AppearanceSection(s: AppSettings, scope: kotlinx.coroutines.Coroutin
 
     SectionTitle("رنگ‌بندی")
     Text("رنگ اصلی، کارت‌ها و نوشته‌ها را جداگانه تنظیم کنید. پس‌زمینه‌ی لیست همیشه سفید و خوانا است.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    val swatches = listOf(0xFF00796B, 0xFF245BDB, 0xFF1677C8, 0xFFB43D70, 0xFF9A5B12, 0xFF30343B, 0xFF6750A4)
+    val swatches = listOf(0xFF00796B, 0xFF245BDB, 0xFF1677C8, 0xFFB43D70, 0xFF9A5B12, 0xFF30343B, 0xFF6750A4, 0xFF2E7D32, 0xFFEF6C00, 0xFF0277BD)
     @Composable fun colorRow(label: String, selected: Long, update: (Long) -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(label, style = MaterialTheme.typography.labelLarge)
@@ -181,13 +185,49 @@ private fun AppearanceSection(s: AppSettings, scope: kotlinx.coroutines.Coroutin
                         color = androidx.compose.ui.graphics.Color(color), shape = MaterialTheme.shapes.large,
                         border = if (selected == color) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface) else null) {}
                 }
-                TextButton(onClick = { update(0L) }) { Text("پیش‌فرض") }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { customInit = if (selected != 0L) selected else 0xFF888888L; customUpdate = update; customLabel = label }) { Text("رنگ سفارشی") }
+                    TextButton(onClick = { update(0L) }) { Text("پیش‌فرض") }
+                }
             }
         }
+    }
+    @Composable fun colorSlider(label: String, value: Int, change: (Int) -> Unit) {
+        Text("$label: ${Fa.digits(value.toString())}", style = MaterialTheme.typography.labelLarge)
+        Slider(value = value.toFloat(), onValueChange = { change(it.toInt()) }, valueRange = 0f..255f)
     }
     colorRow("رنگ اصلی", s.primaryColor) { v -> scope.launch { app.settings.setColors(v, s.backgroundColor, s.cardColor, s.textColor) } }
     colorRow("کارت‌ها", s.cardColor) { v -> scope.launch { app.settings.setColors(s.primaryColor, s.backgroundColor, v, s.textColor) } }
     colorRow("نوشته‌ها", s.textColor) { v -> scope.launch { app.settings.setColors(s.primaryColor, s.backgroundColor, s.cardColor, v) } }
+    TextButton(onClick = { scope.launch { app.settings.setColors(0L, 0L, 0L, 0L) } }) { Text("بازنشانی همه رنگ‌ها") }
+
+    customLabel?.let { label ->
+        var r by remember(label) { mutableIntStateOf(((customInit shr 16) and 0xFF).toInt()) }
+        var g by remember(label) { mutableIntStateOf(((customInit shr 8) and 0xFF).toInt()) }
+        var b by remember(label) { mutableIntStateOf((customInit and 0xFF).toInt()) }
+        AlertDialog(
+            onDismissRequest = { customLabel = null },
+            title = { Text("رنگ سفارشی: $label") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier.fillMaxWidth().height(48.dp)
+                            .background(androidx.compose.ui.graphics.Color(r, g, b), MaterialTheme.shapes.large)
+                    )
+                    colorSlider("قرمز", r) { r = it }
+                    colorSlider("سبز", g) { g = it }
+                    colorSlider("آبی", b) { b = it }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val rgb = ((0xFF shl 24) or (r shl 16) or (g shl 8) or b).toLong() and 0xFFFFFFFFL
+                    customUpdate(rgb); customLabel = null
+                }) { Text("اعمال") }
+            },
+            dismissButton = { TextButton(onClick = { customLabel = null }) { Text("انصراف") } }
+        )
+    }
 }
 
 @Composable
