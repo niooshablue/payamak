@@ -95,7 +95,7 @@ fun PayamakTheme(settings: AppSettings, content: @Composable () -> Unit) {
     val neutralSurface = if (dark) Color(0xFF17181D) else Color(0xFFF6F7F9)
     val colors = preset.copy(
         primary = settings.primaryColor.takeIf { it != 0L }?.let(::Color) ?: preset.primary,
-        background = settings.backgroundColor.takeIf { it != 0L }?.let(::Color) ?: neutralBg,
+        background = neutralBg,
         surface = settings.cardColor.takeIf { it != 0L }?.let(::Color) ?: neutralSurface,
         onSurface = settings.textColor.takeIf { it != 0L }?.let(::Color) ?: preset.onSurface
     )

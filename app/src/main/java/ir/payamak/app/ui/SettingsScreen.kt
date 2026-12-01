@@ -66,7 +66,7 @@ fun SettingsScreen(onReports: () -> Unit, onBlocklist: () -> Unit) {
     else if (section == 5) SubPage("پشتیبان‌گیری", { section = -1 }) { BackupSection(busy, exporter, importer) }
     else {
         Scaffold(contentWindowInsets = NoInsets, topBar = { TopAppBar(title = { Text("تنظیمات") }) }) { inner ->
-            Column(Modifier.padding(inner).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(inner).verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 84.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
                 Card(colors = CardDefaults.cardColors(containerColor = if (def.isDefault) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer)) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -122,7 +122,7 @@ private fun SubPage(title: String, onBack: () -> Unit, content: @Composable Colu
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت") }
         })
     }) { inner ->
-        Column(Modifier.padding(inner).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+        Column(Modifier.padding(inner).verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 84.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
 }
 
@@ -170,7 +170,7 @@ private fun AppearanceSection(s: AppSettings, scope: kotlinx.coroutines.Coroutin
     }
 
     SectionTitle("رنگ‌بندی")
-    Text("رنگ اصلی، پس‌زمینه، کارت‌ها و نوشته‌ها را جداگانه تنظیم کنید.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("رنگ اصلی، کارت‌ها و نوشته‌ها را جداگانه تنظیم کنید. پس‌زمینه‌ی لیست همیشه سفید و خوانا است.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val swatches = listOf(0xFF00796B, 0xFF245BDB, 0xFF1677C8, 0xFFB43D70, 0xFF9A5B12, 0xFF30343B, 0xFF6750A4)
     @Composable fun colorRow(label: String, selected: Long, update: (Long) -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -186,7 +186,6 @@ private fun AppearanceSection(s: AppSettings, scope: kotlinx.coroutines.Coroutin
         }
     }
     colorRow("رنگ اصلی", s.primaryColor) { v -> scope.launch { app.settings.setColors(v, s.backgroundColor, s.cardColor, s.textColor) } }
-    colorRow("پس‌زمینه", s.backgroundColor) { v -> scope.launch { app.settings.setColors(s.primaryColor, v, s.cardColor, s.textColor) } }
     colorRow("کارت‌ها", s.cardColor) { v -> scope.launch { app.settings.setColors(s.primaryColor, s.backgroundColor, v, s.textColor) } }
     colorRow("نوشته‌ها", s.textColor) { v -> scope.launch { app.settings.setColors(s.primaryColor, s.backgroundColor, s.cardColor, v) } }
 }

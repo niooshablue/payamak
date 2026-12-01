@@ -71,9 +71,14 @@ fun BlocklistScreen(onBack: (() -> Unit)? = null) {
                 }
             })
         },
-        floatingActionButton = { ExtendedFloatingActionButton(onClick = { creating = true }, icon = { Icon(Icons.Default.Add, null) }, text = { Text("افزودن قانون") }) }
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { creating = true }, modifier = Modifier.padding(bottom = 92.dp),
+                icon = { Icon(Icons.Default.Add, null) }, text = { Text("افزودن قانون") }
+            )
+        }
     ) { inner ->
-        LazyColumn(Modifier.padding(inner), contentPadding = PaddingValues(12.dp, 8.dp, 12.dp, 88.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.padding(inner), contentPadding = PaddingValues(12.dp, 8.dp, 12.dp, 118.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

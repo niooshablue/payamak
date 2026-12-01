@@ -83,7 +83,10 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
             }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onNew, shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+            FloatingActionButton(
+                onClick = onNew, shape = CircleShape, modifier = Modifier.padding(bottom = 92.dp),
+                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
                 Icon(Icons.Default.Edit, "پیام جدید")
             }
         }
@@ -102,7 +105,7 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
                             when (tab) { 0 -> "هنوز پیامکی وجود ندارد"; 1 -> "گفتگوی بایگانی‌شده‌ای نیست"; 2 -> "پیامک مسدودشده‌ای نیست"; else -> "هنوز گفتگویی به علاقه‌مندی‌ها اضافه نشده" }
                         )
                     } else {
-                        LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp)) {
+                        LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 118.dp)) {
                             if (tab == 2) item(key = "delete-all") { DeleteAllBlockedCard(onClick = { confirmDeleteAll = true }) }
                             items(count = items.itemCount, key = items.itemKey { it.threadKey }) { i ->
                                 items[i]?.let { row ->

@@ -244,29 +244,25 @@ fun MainScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch: () -> Un
         if (settings.showScheduleNav) add(Triple("زمان‌بندی", Icons.Default.Schedule, 1))
         add(Triple("تنظیمات", Icons.Default.Settings, 2))
     }
-    Scaffold(contentWindowInsets = NoInsets, bottomBar = {
-        Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 10.dp)) {
+    Box(Modifier.fillMaxSize()) {
+        when {
+            showBlocklist -> BlocklistScreen(onBack = { showBlocklist = false })
+            tab == 0 -> ConversationsScreen(vm, onOpen, onSearch, onNew)
+            tab == 1 && settings.showScheduleNav -> ScheduledScreen()
+            else -> SettingsScreen(onReports = onReports, onBlocklist = { showBlocklist = true })
+        }
+        Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 18.dp, vertical = 10.dp)) {
             Surface(
                 shape = RoundedCornerShape(30.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 tonalElevation = 3.dp,
-                shadowElevation = 6.dp,
-                modifier = Modifier.align(Alignment.Center)
+                shadowElevation = 6.dp
             ) {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     items.forEach { (label, icon, i) ->
                         PillNavItem(label, icon, selected = !showBlocklist && tab == i, onClick = { tab = i; showBlocklist = false })
                     }
                 }
-            }
-        }
-    }) { inner ->
-        Box(Modifier.padding(inner).consumeWindowInsets(inner)) {
-            when {
-                showBlocklist -> BlocklistScreen(onBack = { showBlocklist = false })
-                tab == 0 -> ConversationsScreen(vm, onOpen, onSearch, onNew)
-                tab == 1 && settings.showScheduleNav -> ScheduledScreen()
-                else -> SettingsScreen(onReports = onReports, onBlocklist = { showBlocklist = true })
             }
         }
     }
