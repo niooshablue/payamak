@@ -245,18 +245,19 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
         }
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
-            if (pendingSend != null) {
-                Surface(color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("ارسال تا ${Fa.digits(countdown.toString())} ثانیه دیگر", Modifier.weight(1f))
-                        TextButton(onClick = { text = pendingSend.orEmpty(); pendingSend = null }) { Text("ویرایش") }
-                        TextButton(onClick = { pendingSend = null }) { Text("لغو") }
-                    }
-                }
-            }
             Box(Modifier.weight(1f)) {
                 if (searching && q.isNotBlank() && items.itemCount == 0) EmptyState(Icons.Default.SearchOff, "نتیجه‌ای پیدا نشد")
                 LazyColumn(Modifier.fillMaxSize(), state = listState, reverseLayout = true, contentPadding = PaddingValues(vertical = 8.dp)) {
+                    if (pendingSend != null) {
+                        item(key = "pending-send") {
+                            PendingSendBubble(
+                                body = pendingSend.orEmpty(),
+                                countdown = countdown,
+                                settings = settings,
+                                onCancel = { text = pendingSend.orEmpty(); pendingSend = null }
+                            )
+                        }
+                    }
                     items(count = items.itemCount, key = items.itemKey { it.id }) { i ->
                         val m = items[i] ?: return@items
                         val older = if (!searching && i + 1 < items.itemCount) items.peek(i + 1) else null
@@ -559,6 +560,45 @@ private fun DayHeader(ts: Long) {
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
             Text(Jalali.dayHeader(ts), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+/** حباب پیام در حال انتظار ارسال (تأخیر ۵ ثانیه‌ای): متن پیام + ساعت + پروگرس دایره‌ای با دکمه لغو در وسط. */
+@Composable
+fun PendingSendBubble(body: String, countdown: Int, settings: AppSettings, onCancel: () -> Unit) {
+    val custom = settings.bubbleOutColor.takeIf { it != 0L }?.let(::Color)
+    val bg = custom ?: MaterialTheme.colorScheme.primary
+    val fg = if (custom != null) readableOn(custom) else MaterialTheme.colorScheme.onPrimary
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.Start) {
+        Surface(color = bg, contentColor = fg, shape = bubbleShapeFor(LocalDesign.current, true)) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 300.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(Modifier.weight(1f, fill = false)) {
+                    Text(body, style = MaterialTheme.typography.bodyLarge, color = fg)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "ارسال تا ${Fa.digits(countdown.toString())} ثانیه دیگر",
+                        style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.75f)
+                    )
+                }
+                Icon(Icons.Default.Schedule, null, Modifier.size(18.dp), tint = fg.copy(alpha = 0.85f))
+                Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        progress = { (6 - countdown) / 5f },
+                        modifier = Modifier.fillMaxSize(),
+                        color = fg,
+                        trackColor = fg.copy(alpha = 0.25f),
+                        strokeWidth = 3.dp
+                    )
+                    IconButton(onClick = onCancel, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Default.Close, "لغو ارسال", Modifier.size(20.dp), tint = fg)
+                    }
+                }
+            }
         }
     }
 }

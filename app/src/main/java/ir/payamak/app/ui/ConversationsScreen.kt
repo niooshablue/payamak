@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
@@ -187,6 +188,7 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
                                     ) {
                                         ConversationItem(
                                             row, unreadStyle = row.unread > 0,
+                                            itemColor = settings.listItemColor.takeIf { it != 0L }?.let { Color(it) } ?: Color.Transparent,
                                             selecting = selecting,
                                             isSelected = row.threadKey in selection,
                                             onClick = {
@@ -313,11 +315,17 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ConversationItem(row: ConversationRow, unreadStyle: Boolean, onClick: () -> Unit, onLong: () -> Unit, selecting: Boolean = false, isSelected: Boolean = false) {
+fun ConversationItem(row: ConversationRow, unreadStyle: Boolean, onClick: () -> Unit, onLong: () -> Unit, itemColor: Color = Color.Transparent, selecting: Boolean = false, isSelected: Boolean = false) {
     val name = rememberContactName(row.address)
     Row(
         Modifier.fillMaxWidth()
-            .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else Color.Transparent)
+            .background(
+                when {
+                    isSelected -> if (itemColor == Color.Transparent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                  else itemColor.copy(alpha = 0.6f).compositeOver(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+                    else -> itemColor
+                }
+            )
             .combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
