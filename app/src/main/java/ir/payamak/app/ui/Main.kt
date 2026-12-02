@@ -316,6 +316,7 @@ fun NewMessageScreen(onBack: () -> Unit, onGo: (String) -> Unit) {
             OutlinedTextField(
                 value = num, onValueChange = { num = it }, modifier = Modifier.fillMaxWidth(),
                 label = { Text("شماره گیرنده") }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.phoneLtr(num),
                 leadingIcon = { Icon(Icons.Default.Phone, null) },
                 trailingIcon = {
                     IconButton(onClick = {

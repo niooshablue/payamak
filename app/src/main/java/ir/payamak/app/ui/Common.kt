@@ -13,7 +13,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ir.payamak.app.data.Status
@@ -21,6 +23,21 @@ import ir.payamak.app.sms.ContactNames
 import ir.payamak.app.sms.SimInfo
 
 val NoInsets = WindowInsets(0, 0, 0, 0)
+
+private val phoneLike = Regex("^[+0-9][0-9+()\\- ]{3,}$")
+
+/** اگر متن شبه شماره تلفن باشد، به این استایل جهت چپبه‌راست (LTR) می‌دهد. */
+fun TextStyle.phoneLtr(text: String): TextStyle =
+    if (phoneLike.matches(text.trim())) copy(textDirection = TextDirection.Ltr) else this
+
+/** سطر مقداری که در آن شماره تلفن همیشه چپ‌چین نمایش داده می‌شود. */
+@Composable
+fun PhoneValueRow(label: String, value: String, phone: String) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+        Text(value, style = MaterialTheme.typography.bodyMedium.phoneLtr(phone))
+    }
+}
 
 @Composable
 fun rememberContactName(address: String): String {

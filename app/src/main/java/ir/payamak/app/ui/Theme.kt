@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -30,6 +31,9 @@ fun bubbleShapeFor(design: Int, out: Boolean): RoundedCornerShape = when (design
     4 -> RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
     else -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = if (out) 5.dp else 16.dp, bottomEnd = if (out) 16.dp else 5.dp)
 }
+
+/** رنگ متن خوانا بر روی رنگ داده‌شده (روشن یا تاریک به توجه روشنایی). */
+fun readableOn(c: Color): Color = if (c.luminance() > 0.55f) Color(0xFF1C1B1F) else Color.White
 
 fun avatarShapeFor(design: Int): RoundedCornerShape = when (design) {
     2, 4 -> RoundedCornerShape(30)
@@ -95,7 +99,7 @@ fun PayamakTheme(settings: AppSettings, content: @Composable () -> Unit) {
     val neutralSurface = if (dark) Color(0xFF17181D) else Color(0xFFF6F7F9)
     val colors = preset.copy(
         primary = settings.primaryColor.takeIf { it != 0L }?.let(::Color) ?: preset.primary,
-        background = neutralBg,
+        background = settings.backgroundColor.takeIf { it != 0L }?.let(::Color) ?: neutralBg,
         surface = settings.cardColor.takeIf { it != 0L }?.let(::Color) ?: neutralSurface,
         onSurface = settings.textColor.takeIf { it != 0L }?.let(::Color) ?: preset.onSurface
     )

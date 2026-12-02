@@ -199,7 +199,7 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                         Avatar(name, 38.dp)
                         Column {
                             Text(name, maxLines = 1, style = MaterialTheme.typography.titleMedium)
-                            if (name != addr) Text(addr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                            if (name != addr) Text(addr, style = MaterialTheme.typography.labelSmall.phoneLtr(addr), color = MaterialTheme.colorScheme.outline)
                         }
                     }
                 },
@@ -262,7 +262,7 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                         val older = if (!searching && i + 1 < items.itemCount) items.peek(i + 1) else null
                         Column(Modifier.animateItem()) {
                             Bubble(
-                                m, sims, hl = if (searching) q else "",
+                                m, sims, hl = if (searching) q else "", settings = settings,
                                 onLong = { actionMsg = m },
                                 onRetry = {
                                     app.scope.launch {
@@ -411,7 +411,7 @@ private fun MessageDetails(m: SmsEntity, name: String, sims: List<SimInfo>, unkn
         title = { Text("جزئیات پیام") },
         text = {
             Column {
-                row(if (out) "گیرنده" else "فرستنده", if (name != m.address) "$name (${m.address})" else m.address)
+                PhoneValueRow(if (out) "گیرنده" else "فرستنده", if (name != m.address) "$name (${m.address})" else m.address, m.address)
                 row("نوع", if (out) "ارسالی" else "دریافتی")
                 row("زمان", "${Jalali.dateLong(m.date)} ${Jalali.time(m.date)}  ·  $greg")
                 simName(sims, m.subId)?.let { row("سیم‌کارت", it) }
@@ -442,23 +442,27 @@ private fun linkified(text: String, linkColor: Color): AnnotatedString = buildAn
 }
 
 @Composable
-private fun MessageText(text: String, query: String, fg: Color, linkColor: Color, hlBg: Color, style: androidx.compose.ui.text.TextStyle) {
+private fun MessageText(text: String, query: String, fg: Color, linkColor: Color, hlBg: Color, style: androidx.compose.ui.text.TextStyle, onLong: () -> Unit) {
     val ctx = LocalContext.current
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val annotated = if (query.isBlank()) linkified(text, linkColor) else highlight(text, query, hlBg)
     Text(
         annotated, style = style, onTextLayout = { layout = it },
         modifier = Modifier.pointerInput(text, query) {
-            if (query.isNotBlank()) return@pointerInput
-            detectTapGestures { pos ->
-                val l = layout ?: return@detectTapGestures
-                val off = l.getOffsetForPosition(pos)
-                val url = annotated.getStringAnnotations("URL", off, off).firstOrNull()?.item ?: return@detectTapGestures
-                val target = if (url.startsWith("http")) url else "https://$url"
-                try {
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(target)))
-                } catch (e: Exception) { toast(ctx, "مرورگری برای باز کردن لینک پیدا نشد") }
-            }
+            detectTapGestures(
+                onTap = { pos ->
+                    if (query.isBlank()) {
+                        val l = layout ?: return@detectTapGestures
+                        val off = l.getOffsetForPosition(pos)
+                        val url = annotated.getStringAnnotations("URL", off, off).firstOrNull()?.item ?: return@detectTapGestures
+                        val target = if (url.startsWith("http")) url else "https://$url"
+                        try {
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(target)))
+                        } catch (e: Exception) { toast(ctx, "مرورگری برای باز کردن لینک پیدا نشد") }
+                    }
+                },
+                onLongPress = { onLong() }
+            )
         }
     )
 }
@@ -561,11 +565,13 @@ private fun DayHeader(ts: Long) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Bubble(m: SmsEntity, sims: List<SimInfo>, hl: String, onLong: () -> Unit, onRetry: () -> Unit) {
+fun Bubble(m: SmsEntity, sims: List<SimInfo>, hl: String, settings: AppSettings, onLong: () -> Unit, onRetry: () -> Unit) {
     val ctx = LocalContext.current
     val out = m.type == SmsType.SENT
-    val bg = if (out) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
-    val fg = if (out) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val customBubble = (if (out) settings.bubbleOutColor else settings.bubbleInColor).takeIf { it != 0L }?.let(::Color)
+    val bg = customBubble ?: if (out) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+    val fg = if (customBubble != null) readableOn(customBubble)
+             else if (out) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     val shape = bubbleShapeFor(LocalDesign.current, out)
     val code = remember(m.id, m.body) { if (!out) Otp.find(m.body) else null }
     val hlColor = MaterialTheme.colorScheme.tertiaryContainer
@@ -575,7 +581,7 @@ fun Bubble(m: SmsEntity, sims: List<SimInfo>, hl: String, onLong: () -> Unit, on
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = if (out) Arrangement.Start else Arrangement.End) {
         Surface(color = bg, contentColor = fg, shape = shape, modifier = Modifier.widthIn(max = 320.dp).combinedClickable(onClick = {}, onLongClick = onLong)) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                MessageText(m.body, hl, fg, if (out) fg else MaterialTheme.colorScheme.primary, hlColor, MaterialTheme.typography.bodyLarge)
+                MessageText(m.body, hl, fg, if (out) fg else readableOn(bg).copy(alpha = 0.85f), hlColor, MaterialTheme.typography.bodyLarge, onLong)
                 code?.let {
                     Spacer(Modifier.height(6.dp))
                     Surface(

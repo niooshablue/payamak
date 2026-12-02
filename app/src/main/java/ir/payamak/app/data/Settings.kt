@@ -14,6 +14,7 @@ data class AppSettings(
     val showScheduleNav: Boolean = true, val showReportsNav: Boolean = true,
     val delayedSend: Boolean = false, val primaryColor: Long = 0L, val backgroundColor: Long = 0L,
     val cardColor: Long = 0L, val textColor: Long = 0L,
+    val bubbleOutColor: Long = 0L, val bubbleInColor: Long = 0L,
     val swipeLeft: Int = 0, val swipeRight: Int = 0
 )
 
@@ -31,6 +32,8 @@ class SettingsStore(private val ctx: Context) {
     private val BACKGROUND = longPreferencesKey("custom_background")
     private val CARD = longPreferencesKey("custom_card")
     private val TEXT = longPreferencesKey("custom_text")
+    private val BUBBLE_OUT = longPreferencesKey("bubble_out_color")
+    private val BUBBLE_IN = longPreferencesKey("bubble_in_color")
     private val SWIPE_LEFT = intPreferencesKey("swipe_left")
     private val SWIPE_RIGHT = intPreferencesKey("swipe_right")
 
@@ -39,6 +42,7 @@ class SettingsStore(private val ctx: Context) {
             it[DESIGN] ?: 0, it[ARCHIVE] ?: true, it[BLOCKED] ?: true,
             it[SCHEDULE] ?: true, it[REPORTS] ?: true, it[DELAYED] ?: false,
             it[PRIMARY] ?: 0L, it[BACKGROUND] ?: 0L, it[CARD] ?: 0L, it[TEXT] ?: 0L,
+            it[BUBBLE_OUT] ?: 0L, it[BUBBLE_IN] ?: 0L,
             it[SWIPE_LEFT] ?: 0, it[SWIPE_RIGHT] ?: 0)
     }
 
@@ -54,6 +58,7 @@ class SettingsStore(private val ctx: Context) {
     suspend fun setSwipeLeft(v: Int) { ctx.dataStore.edit { it[SWIPE_LEFT] = v } }
     suspend fun setSwipeRight(v: Int) { ctx.dataStore.edit { it[SWIPE_RIGHT] = v } }
     suspend fun setColors(primary: Long, background: Long, card: Long, text: Long) { ctx.dataStore.edit { it[PRIMARY] = primary; it[BACKGROUND] = background; it[CARD] = card; it[TEXT] = text } }
+    suspend fun setBubbleColors(out: Long, inside: Long) { ctx.dataStore.edit { it[BUBBLE_OUT] = out; it[BUBBLE_IN] = inside } }
 }
 
 /**
