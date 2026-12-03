@@ -15,8 +15,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
@@ -24,7 +27,9 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import ir.payamak.app.app
 import ir.payamak.app.data.AppSettings
+import ir.payamak.app.data.BlockRule
 import ir.payamak.app.data.ConversationRow
+import ir.payamak.app.data.RuleKind
 import ir.payamak.app.data.SmsType
 import ir.payamak.app.sms.Fa
 import ir.payamak.app.sms.Jalali
@@ -49,6 +54,13 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
     var confirmDelete by remember { mutableStateOf<ConversationRow?>(null) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var bulkMenu by remember { mutableStateOf(false) }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
+    var confirmBulkBlock by remember { mutableStateOf(false) }
+    var confirmBulkWhitelist by remember { mutableStateOf(false) }
+    val selecting = selection.isNotEmpty()
+    LaunchedEffect(tab) { selection = emptySet() }
     val scope = rememberCoroutineScope()
     val def = rememberDefaultState()
 
@@ -57,14 +69,34 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text("پیامک‌ها") },
+                    title = {
+                        if (selecting) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Checkbox(checked = true, onCheckedChange = null)
+                            Text("${Fa.digits(selection.size.toString())} انتخاب شده", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        } else Text("پیامک‌ها")
+                    },
+                    navigationIcon = {
+                        if (selecting) IconButton(onClick = { selection = emptySet() }) { Icon(Icons.Default.Close, "لغو انتخاب") }
+                    },
                     actions = {
-                        IconButton(onClick = onSearch) { Icon(Icons.Default.Search, "جستجو") }
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "بیشتر") }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text("علامت‌گذاری همه به‌عنوان خوانده") }, onClick = {
-                                menu = false; scope.launch { Repo.markAllRead(app) }
-                            })
+                        if (selecting) {
+                            IconButton(onClick = { bulkMenu = true }) { Icon(Icons.Default.MoreVert, "اقدام‌های دسته‌جمعی") }
+                            IconButton(onClick = { confirmBulkBlock = true }) { Icon(Icons.Default.Block, "مسدودکردن", tint = MaterialTheme.colorScheme.error) }
+                            IconButton(onClick = { confirmBulkDelete = true }) { Icon(Icons.Default.Delete, "حذف", tint = MaterialTheme.colorScheme.error) }
+                            DropdownMenu(expanded = bulkMenu, onDismissRequest = { bulkMenu = false }) {
+                                DropdownMenuItem(text = { Text("سنجاق‌کردن") }, onClick = { bulkMenu = false; scope.launch { selection.forEach { Repo.setPinned(app, it, true) } }; selection = emptySet() })
+                                DropdownMenuItem(text = { Text("بایگانی") }, onClick = { bulkMenu = false; scope.launch { selection.forEach { Repo.setArchived(app, it, true) } }; selection = emptySet() })
+                                DropdownMenuItem(text = { Text("افزودن به علاقه‌مندی‌ها") }, onClick = { bulkMenu = false; scope.launch { selection.forEach { Repo.setFavorite(app, it, true) } }; selection = emptySet() })
+                                DropdownMenuItem(text = { Text("افزودن به لیست سفید") }, onClick = { bulkMenu = false; confirmBulkWhitelist = true })
+                            }
+                        } else {
+                            IconButton(onClick = onSearch) { Icon(Icons.Default.Search, "جستجو") }
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "بیشتر") }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(text = { Text("علامت‌گذاری همه به‌عنوان خوانده") }, onClick = {
+                                    menu = false; scope.launch { Repo.markAllRead(app) }
+                                })
+                            }
                         }
                     }
                 )
@@ -137,8 +169,8 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
                                     SwipeToDismissBox(
                                         state = dismiss,
                                         modifier = Modifier.animateItem(),
-                                        enableDismissFromStartToEnd = tab != 2 && startAction != 2,
-                                        enableDismissFromEndToStart = tab != 2 && endAction != 2,
+                                        enableDismissFromStartToEnd = !selecting && tab != 2 && startAction != 2,
+                                        enableDismissFromEndToStart = !selecting && tab != 2 && endAction != 2,
                                         backgroundContent = {
                                             val act = if (dismiss.targetValue == SwipeToDismissBoxValue.EndToStart) endAction else startAction
                                             val pin = act == 1
@@ -156,8 +188,14 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
                                     ) {
                                         ConversationItem(
                                             row, unreadStyle = row.unread > 0,
-                                            onClick = { onOpen(row.threadKey, row.address) },
-                                            onLong = { selected = row }
+                                            itemColor = settings.listItemColor.takeIf { it != 0L }?.let { Color(it) } ?: Color.Transparent,
+                                            selecting = selecting,
+                                            isSelected = row.threadKey in selection,
+                                            onClick = {
+                                                if (selecting) selection = if (row.threadKey in selection) selection - row.threadKey else selection + row.threadKey
+                                                else onOpen(row.threadKey, row.address)
+                                            },
+                                            onLong = { selection = if (row.threadKey in selection) selection - row.threadKey else selection + row.threadKey }
                                         )
                                     }
                                 }
@@ -229,23 +267,76 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
             dismissButton = { TextButton(onClick = { confirmDeleteAll = false }) { Text("انصراف") } }
         )
     }
+
+    if (confirmBulkDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmBulkDelete = false },
+            title = { Text("حذف گفتگوهای انتخاب‌شده") },
+            text = { Text(if (def.isDefault) "همه‌ی پیام‌های ${Fa.digits(selection.size.toString())} گفتگوی انتخاب‌شده برای همیشه از گوشی حذف می‌شود." else "${Fa.digits(selection.size.toString())} گفتگوی انتخاب‌شده فقط از داخل این برنامه حذف می‌شود؛ برای حذف واقعی، برنامه را پیش‌فرض کنید.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val keys = selection
+                    confirmBulkDelete = false; selection = emptySet()
+                    scope.launch { keys.forEach { Repo.deleteThread(app, it) } }
+                }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmBulkDelete = false }) { Text("انصراف") } }
+        )
+    }
+
+    if (confirmBulkBlock || confirmBulkWhitelist) {
+        val white = confirmBulkWhitelist
+        AlertDialog(
+            onDismissRequest = { confirmBulkBlock = false; confirmBulkWhitelist = false },
+            title = { Text(if (white) "افزودن به لیست سفید" else "مسدودکردن شماره‌ها") },
+            text = { Text(if (white) "پیامک‌های جدید این شماره‌ها همواره دریافت می‌شود، حتی اگر قاعده‌ای آن‌ها را مسدود کند." else "پیامک‌های جدید این شماره‌ها مسدود می‌شود و به تب «مسدود شده» می‌رود.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val keys = selection
+                    confirmBulkBlock = false; confirmBulkWhitelist = false; selection = emptySet()
+                    scope.launch {
+                        val addrs = keys.mapNotNull { k -> app.db.smsDao().addressFor(k) }.filter { Phone.isReplyable(it) }.distinct()
+                        addrs.forEach { a ->
+                            app.db.blockDao().insert(
+                                if (white) BlockRule(pattern = a, kind = RuleKind.WHITELIST, note = "لیست سفید")
+                                else BlockRule(pattern = a, kind = RuleKind.EXACT, note = "مسدود‌شده از لیست گفتگوها")
+                            )
+                            if (white) app.db.smsDao().unblockThread(Phone.normalize(a))
+                        }
+                        app.sync.reapplyBlocking()
+                        Toast.makeText(app, if (white) "${Fa.digits(addrs.size.toString())} شماره به لیست سفید اضافه شد" else "${Fa.digits(addrs.size.toString())} شماره مسدود شد", Toast.LENGTH_LONG).show()
+                    }
+                }) { Text(if (white) "افزودن" else "مسدودکردن", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmBulkBlock = false; confirmBulkWhitelist = false }) { Text("انصراف") } }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ConversationItem(row: ConversationRow, unreadStyle: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
+fun ConversationItem(row: ConversationRow, unreadStyle: Boolean, onClick: () -> Unit, onLong: () -> Unit, itemColor: Color = Color.Transparent, selecting: Boolean = false, isSelected: Boolean = false) {
     val name = rememberContactName(row.address)
     Row(
-        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 14.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth()
+            .background(
+                when {
+                    isSelected -> if (itemColor == Color.Transparent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                  else itemColor.copy(alpha = 0.6f).compositeOver(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+                    else -> itemColor
+                }
+            )
+            .combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (selecting) Checkbox(checked = isSelected, onCheckedChange = { onClick() })
         Avatar(name, 52.dp)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (row.favorite) { Icon(Icons.Default.Star, null, Modifier.size(14.dp), tint = Color(0xFFF9A825)); Spacer(Modifier.width(4.dp)) }
                 if (row.pinned) { Icon(Icons.Default.PushPin, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(4.dp)) }
                 Text(
-                    name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    name, style = MaterialTheme.typography.titleMedium.phoneLtr(name), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (unreadStyle) FontWeight.Bold else FontWeight.SemiBold
                 )
             }

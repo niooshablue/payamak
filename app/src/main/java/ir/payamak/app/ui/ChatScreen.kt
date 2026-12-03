@@ -199,7 +199,7 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                         Avatar(name, 38.dp)
                         Column {
                             Text(name, maxLines = 1, style = MaterialTheme.typography.titleMedium)
-                            if (name != addr) Text(addr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                            if (name != addr) Text(addr, style = MaterialTheme.typography.labelSmall.phoneLtr(addr), color = MaterialTheme.colorScheme.outline)
                         }
                     }
                 },
@@ -245,24 +245,25 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
         }
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
-            if (pendingSend != null) {
-                Surface(color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("ارسال تا ${Fa.digits(countdown.toString())} ثانیه دیگر", Modifier.weight(1f))
-                        TextButton(onClick = { text = pendingSend.orEmpty(); pendingSend = null }) { Text("ویرایش") }
-                        TextButton(onClick = { pendingSend = null }) { Text("لغو") }
-                    }
-                }
-            }
             Box(Modifier.weight(1f)) {
                 if (searching && q.isNotBlank() && items.itemCount == 0) EmptyState(Icons.Default.SearchOff, "نتیجه‌ای پیدا نشد")
                 LazyColumn(Modifier.fillMaxSize(), state = listState, reverseLayout = true, contentPadding = PaddingValues(vertical = 8.dp)) {
+                    if (pendingSend != null) {
+                        item(key = "pending-send") {
+                            PendingSendBubble(
+                                body = pendingSend.orEmpty(),
+                                countdown = countdown,
+                                settings = settings,
+                                onCancel = { text = pendingSend.orEmpty(); pendingSend = null }
+                            )
+                        }
+                    }
                     items(count = items.itemCount, key = items.itemKey { it.id }) { i ->
                         val m = items[i] ?: return@items
                         val older = if (!searching && i + 1 < items.itemCount) items.peek(i + 1) else null
                         Column(Modifier.animateItem()) {
                             Bubble(
-                                m, sims, hl = if (searching) q else "",
+                                m, sims, hl = if (searching) q else "", settings = settings,
                                 onLong = { actionMsg = m },
                                 onRetry = {
                                     app.scope.launch {
@@ -411,7 +412,7 @@ private fun MessageDetails(m: SmsEntity, name: String, sims: List<SimInfo>, unkn
         title = { Text("جزئیات پیام") },
         text = {
             Column {
-                row(if (out) "گیرنده" else "فرستنده", if (name != m.address) "$name (${m.address})" else m.address)
+                PhoneValueRow(if (out) "گیرنده" else "فرستنده", if (name != m.address) "$name (${m.address})" else m.address, m.address)
                 row("نوع", if (out) "ارسالی" else "دریافتی")
                 row("زمان", "${Jalali.dateLong(m.date)} ${Jalali.time(m.date)}  ·  $greg")
                 simName(sims, m.subId)?.let { row("سیم‌کارت", it) }
@@ -442,23 +443,27 @@ private fun linkified(text: String, linkColor: Color): AnnotatedString = buildAn
 }
 
 @Composable
-private fun MessageText(text: String, query: String, fg: Color, linkColor: Color, hlBg: Color, style: androidx.compose.ui.text.TextStyle) {
+private fun MessageText(text: String, query: String, fg: Color, linkColor: Color, hlBg: Color, style: androidx.compose.ui.text.TextStyle, onLong: () -> Unit) {
     val ctx = LocalContext.current
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val annotated = if (query.isBlank()) linkified(text, linkColor) else highlight(text, query, hlBg)
     Text(
         annotated, style = style, onTextLayout = { layout = it },
         modifier = Modifier.pointerInput(text, query) {
-            if (query.isNotBlank()) return@pointerInput
-            detectTapGestures { pos ->
-                val l = layout ?: return@detectTapGestures
-                val off = l.getOffsetForPosition(pos)
-                val url = annotated.getStringAnnotations("URL", off, off).firstOrNull()?.item ?: return@detectTapGestures
-                val target = if (url.startsWith("http")) url else "https://$url"
-                try {
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(target)))
-                } catch (e: Exception) { toast(ctx, "مرورگری برای باز کردن لینک پیدا نشد") }
-            }
+            detectTapGestures(
+                onTap = { pos ->
+                    if (query.isBlank()) {
+                        val l = layout ?: return@detectTapGestures
+                        val off = l.getOffsetForPosition(pos)
+                        val url = annotated.getStringAnnotations("URL", off, off).firstOrNull()?.item ?: return@detectTapGestures
+                        val target = if (url.startsWith("http")) url else "https://$url"
+                        try {
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(target)))
+                        } catch (e: Exception) { toast(ctx, "مرورگری برای باز کردن لینک پیدا نشد") }
+                    }
+                },
+                onLongPress = { onLong() }
+            )
         }
     )
 }
@@ -559,13 +564,54 @@ private fun DayHeader(ts: Long) {
     }
 }
 
+/** حباب پیام در حال انتظار ارسال (تأخیر ۵ ثانیه‌ای): متن پیام + ساعت + پروگرس دایره‌ای با دکمه لغو در وسط. */
+@Composable
+fun PendingSendBubble(body: String, countdown: Int, settings: AppSettings, onCancel: () -> Unit) {
+    val custom = settings.bubbleOutColor.takeIf { it != 0L }?.let(::Color)
+    val bg = custom ?: MaterialTheme.colorScheme.primary
+    val fg = if (custom != null) readableOn(custom) else MaterialTheme.colorScheme.onPrimary
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.Start) {
+        Surface(color = bg, contentColor = fg, shape = bubbleShapeFor(LocalDesign.current, true)) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 300.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(Modifier.weight(1f, fill = false)) {
+                    Text(body, style = MaterialTheme.typography.bodyLarge, color = fg)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "ارسال تا ${Fa.digits(countdown.toString())} ثانیه دیگر",
+                        style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.75f)
+                    )
+                }
+                Icon(Icons.Default.Schedule, null, Modifier.size(18.dp), tint = fg.copy(alpha = 0.85f))
+                Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        progress = { (6 - countdown) / 5f },
+                        modifier = Modifier.fillMaxSize(),
+                        color = fg,
+                        trackColor = fg.copy(alpha = 0.25f),
+                        strokeWidth = 3.dp
+                    )
+                    IconButton(onClick = onCancel, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Default.Close, "لغو ارسال", Modifier.size(20.dp), tint = fg)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Bubble(m: SmsEntity, sims: List<SimInfo>, hl: String, onLong: () -> Unit, onRetry: () -> Unit) {
+fun Bubble(m: SmsEntity, sims: List<SimInfo>, hl: String, settings: AppSettings, onLong: () -> Unit, onRetry: () -> Unit) {
     val ctx = LocalContext.current
     val out = m.type == SmsType.SENT
-    val bg = if (out) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
-    val fg = if (out) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val customBubble = (if (out) settings.bubbleOutColor else settings.bubbleInColor).takeIf { it != 0L }?.let(::Color)
+    val bg = customBubble ?: if (out) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+    val fg = if (customBubble != null) readableOn(customBubble)
+             else if (out) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     val shape = bubbleShapeFor(LocalDesign.current, out)
     val code = remember(m.id, m.body) { if (!out) Otp.find(m.body) else null }
     val hlColor = MaterialTheme.colorScheme.tertiaryContainer
@@ -575,7 +621,7 @@ fun Bubble(m: SmsEntity, sims: List<SimInfo>, hl: String, onLong: () -> Unit, on
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = if (out) Arrangement.Start else Arrangement.End) {
         Surface(color = bg, contentColor = fg, shape = shape, modifier = Modifier.widthIn(max = 320.dp).combinedClickable(onClick = {}, onLongClick = onLong)) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                MessageText(m.body, hl, fg, if (out) fg else MaterialTheme.colorScheme.primary, hlColor, MaterialTheme.typography.bodyLarge)
+                MessageText(m.body, hl, fg, if (out) fg else readableOn(bg).copy(alpha = 0.85f), hlColor, MaterialTheme.typography.bodyLarge, onLong)
                 code?.let {
                     Spacer(Modifier.height(6.dp))
                     Surface(

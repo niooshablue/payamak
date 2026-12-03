@@ -4,10 +4,13 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -149,6 +152,7 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun AppearanceSection(s: AppSettings, scope: kotlinx.coroutines.CoroutineScope, app: ir.payamak.app.App) {
     var customLabel by remember { mutableStateOf<String?>(null) }
     var customInit by remember { mutableLongStateOf(0xFF888888L) }
@@ -174,20 +178,43 @@ private fun AppearanceSection(s: AppSettings, scope: kotlinx.coroutines.Coroutin
     }
 
     SectionTitle("رنگ‌بندی")
-    Text("رنگ اصلی، کارت‌ها و نوشته‌ها را جداگانه تنظیم کنید. پس‌زمینه‌ی لیست همیشه سفید و خوانا است.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    val swatches = listOf(0xFF00796B, 0xFF245BDB, 0xFF1677C8, 0xFFB43D70, 0xFF9A5B12, 0xFF30343B, 0xFF6750A4, 0xFF2E7D32, 0xFFEF6C00, 0xFF0277BD)
+    Text("رنگ اصلی، پس‌زمینهی لیست چت‌ها، ردیف گفتگوها، کارت‌ها، نوشته‌ها و حباب پیام‌ها را جداگانه تنظیم کنید. در هر بخش، رنگ سفید و گزینهی رنگ سفارشی (RGB) هم موجود است.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val swatches = listOf(0xFF00796B, 0xFF245BDB, 0xFF1677C8, 0xFFB43D70, 0xFF9A5B12, 0xFF30343B, 0xFF6750A4, 0xFF2E7D32, 0xFFEF6C00, 0xFF0277BD, 0xFFB0BEC5, 0xFFECEFF1, 0xFFFFFFFF)
     @Composable fun colorRow(label: String, selected: Long, update: (Long) -> Unit) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                swatches.forEach { color ->
-                    Surface(Modifier.size(32.dp).selectable(selected = selected == color, onClick = { update(color) }),
-                        color = androidx.compose.ui.graphics.Color(color), shape = MaterialTheme.shapes.large,
-                        border = if (selected == color) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface) else null) {}
+        OutlinedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        Modifier.size(30.dp).clip(CircleShape)
+                            .background(androidx.compose.ui.graphics.Color(if (selected == 0L) 0xFFFFFFFFL else selected))
+                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected == 0L) Icon(Icons.Default.Block, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.outline)
+                    }
+                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    swatches.forEach { color ->
+                        Surface(
+                            Modifier.size(34.dp).selectable(selected = selected == color, onClick = { update(color) }),
+                            color = androidx.compose.ui.graphics.Color(color), shape = androidx.compose.foundation.shape.CircleShape,
+                            border = if (selected == color) androidx.compose.foundation.BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            if (selected == color) Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Check, null, Modifier.size(16.dp), tint = readableOn(androidx.compose.ui.graphics.Color(color)))
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { customInit = if (selected != 0L) selected else 0xFF888888L; customUpdate = update; customLabel = label }) { Text("رنگ سفارشی") }
                     TextButton(onClick = { update(0L) }) { Text("پیش‌فرض") }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        if (selected == 0L) "پیش‌فرض تم" else "#${(selected and 0xFFFFFFL).toString(16).uppercase().padStart(6, '0')}",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -197,9 +224,14 @@ private fun AppearanceSection(s: AppSettings, scope: kotlinx.coroutines.Coroutin
         Slider(value = value.toFloat(), onValueChange = { change(it.toInt()) }, valueRange = 0f..255f)
     }
     colorRow("رنگ اصلی", s.primaryColor) { v -> scope.launch { app.settings.setColors(v, s.backgroundColor, s.cardColor, s.textColor) } }
+    colorRow("پس‌زمینه لیست چت‌ها", s.backgroundColor) { v -> scope.launch { app.settings.setColors(s.primaryColor, v, s.cardColor, s.textColor) } }
     colorRow("کارت‌ها", s.cardColor) { v -> scope.launch { app.settings.setColors(s.primaryColor, s.backgroundColor, v, s.textColor) } }
     colorRow("نوشته‌ها", s.textColor) { v -> scope.launch { app.settings.setColors(s.primaryColor, s.backgroundColor, s.cardColor, v) } }
-    TextButton(onClick = { scope.launch { app.settings.setColors(0L, 0L, 0L, 0L) } }) { Text("بازنشانی همه رنگ‌ها") }
+    colorRow("ردیف گفتگوها در لیست", s.listItemColor) { v -> scope.launch { app.settings.setListItemColor(v) } }
+    SectionTitle("رنگ حباب پیام‌ها")
+    colorRow("حباب پیام‌های ارسالی", s.bubbleOutColor) { v -> scope.launch { app.settings.setBubbleColors(v, s.bubbleInColor) } }
+    colorRow("حباب پیام‌های دریافتی", s.bubbleInColor) { v -> scope.launch { app.settings.setBubbleColors(s.bubbleOutColor, v) } }
+    TextButton(onClick = { scope.launch { app.settings.setColors(0L, 0L, 0L, 0L); app.settings.setBubbleColors(0L, 0L); app.settings.setListItemColor(0L) } }) { Text("بازنشانی همه رنگ‌ها") }
 
     customLabel?.let { label ->
         var r by remember(label) { mutableIntStateOf(((customInit shr 16) and 0xFF).toInt()) }
