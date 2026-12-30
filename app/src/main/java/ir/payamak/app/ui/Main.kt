@@ -74,7 +74,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) handle(intent)
+        // هدف‌های ورودی (SENDTO/SEND/کلید نوتیفیکیشن) همیشه پردازش می‌شوند؛
+        // پرچم «handled» جلوی پردازش مجدد در چرخش صفحه را می‌گیرد ولی اگر سیستم
+        // اینتنت را دوباره تحویل دهد (مرگ پروسه)، دوباره اعمال می‌شود.
+        handle(intent)
         setContent { AppRoot() }
     }
 
@@ -85,15 +88,25 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(i: Intent?) {
         i ?: return
+        if (i.getBooleanExtra("payamak_handled", false)) return
+        i.putExtra("payamak_handled", true)
         val key = i.getStringExtra("key")
         if (key != null) { LaunchTarget.flow.value = Target(key, i.getStringExtra("address").orEmpty(), ""); return }
         when (i.action) {
             Intent.ACTION_SENDTO, Intent.ACTION_VIEW -> {
                 val d = i.data ?: return
                 if (d.scheme !in listOf("sms", "smsto", "mms", "mmsto")) return
-                val num = Uri.decode(d.schemeSpecificPart.orEmpty()).substringBefore('?').substringBefore(',')
-                val body = i.getStringExtra("sms_body") ?: i.getStringExtra(Intent.EXTRA_TEXT) ?: ""
-                if (num.isNotBlank()) LaunchTarget.flow.value = Target(Phone.normalize(num), num, body)
+                // برخی برنامه‌ها عدد را به‌صورت sms://num می‌فرستند؛ پسوند // را حذف می‌کنیم.
+                var ssp = d.schemeSpecificPart.orEmpty()
+                if (ssp.startsWith("//")) ssp = ssp.drop(2)
+                ssp = Uri.decode(ssp)
+                var num = ssp.substringBefore('?').substringBefore(',').trim()
+                if (num.isBlank()) num = d.path.orEmpty().trimStart('/')
+                val body = i.getStringExtra("sms_body")
+                    ?: i.getStringExtra(Intent.EXTRA_TEXT)
+                    ?: d.getQueryParameter("body").orEmpty()
+                // حتی اگر شماره خالی باشد، به صفحه ارسال پیام می‌رویم نه لیست اصلی.
+                LaunchTarget.flow.value = Target(Phone.normalize(num), num, body)
             }
             Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)?.let { LaunchTarget.flow.value = Target("", "", it) }
         }
@@ -182,18 +195,21 @@ fun AppNav() {
     val nav = rememberNavController()
     val app = LocalContext.current.app
     val listsVm: ListsVM = viewModel(factory = vmFactory { ListsVM(app) })
-    val newRoute = "new?body={body}"
+    val newRoute = "new?num={num}&body={body}"
 
     fun openChat(key: String, address: String, body: String = "", popNew: Boolean = false) {
         nav.navigate("chat/${Uri.encode(key)}?address=${Uri.encode(address)}&body=${Uri.encode(body)}") {
             if (popNew) popUpTo(newRoute) { inclusive = true }
+            launchSingleTop = true
         }
     }
 
     val target by LaunchTarget.flow.collectAsState()
     LaunchedEffect(target) {
         target?.let {
-            if (it.key.isEmpty()) nav.navigate("new?body=${Uri.encode(it.body)}") else openChat(it.key, it.address, it.body)
+            if (it.key.isEmpty()) {
+                nav.navigate("new?num=${Uri.encode(it.address)}&body=${Uri.encode(it.body)}")
+            } else openChat(it.key, it.address, it.body)
             LaunchTarget.flow.value = null
         }
     }
@@ -226,9 +242,16 @@ fun AppNav() {
         }
         composable("reports") { ReportsScreen(listsVm, onBack = { nav.popBackStack() }, onOpen = { k, a -> openChat(k, a) }) }
         composable("search") { SearchScreen(onBack = { nav.popBackStack() }, onOpen = { k, a -> openChat(k, a) }) }
-        composable(newRoute, arguments = listOf(navArgument("body") { type = NavType.StringType; defaultValue = "" })) { e ->
+        composable(
+            newRoute,
+            arguments = listOf(
+                navArgument("num") { type = NavType.StringType; defaultValue = "" },
+                navArgument("body") { type = NavType.StringType; defaultValue = "" }
+            )
+        ) { e ->
             val body = e.arguments?.getString("body").orEmpty()
-            NewMessageScreen(onBack = { nav.popBackStack() }, onGo = { num -> openChat(Phone.normalize(num), num, body, popNew = true) })
+            val prefillNum = e.arguments?.getString("num").orEmpty()
+            NewMessageScreen(onBack = { nav.popBackStack() }, onGo = { num -> openChat(Phone.normalize(num), num, body, popNew = true) }, initialNum = prefillNum)
         }
     }
 }
@@ -296,9 +319,9 @@ private fun PillNavItem(label: String, icon: ImageVector, selected: Boolean, onC
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewMessageScreen(onBack: () -> Unit, onGo: (String) -> Unit) {
+fun NewMessageScreen(onBack: () -> Unit, onGo: (String) -> Unit, initialNum: String = "") {
     val ctx = LocalContext.current
-    var num by remember { mutableStateOf("") }
+    var num by rememberSaveable { mutableStateOf(initialNum) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val uri = r.data?.data ?: return@rememberLauncherForActivityResult
         try {

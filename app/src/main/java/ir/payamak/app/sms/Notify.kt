@@ -14,6 +14,7 @@ import androidx.core.app.RemoteInput
 import ir.payamak.app.App
 import ir.payamak.app.R
 import ir.payamak.app.app
+import ir.payamak.app.ui.CopyCodeActivity
 import ir.payamak.app.ui.MainActivity
 import kotlinx.coroutines.launch
 
@@ -71,7 +72,18 @@ object Notifier {
             b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_notification, "پاسخ", action("reply", 0, mutableFlag())).addRemoteInput(ri).build())
         }
         b.addAction(R.drawable.ic_notification, "خوانده شد", action("read", 1, PendingIntent.FLAG_IMMUTABLE))
-        Otp.find(body)?.let { code -> b.addAction(R.drawable.ic_notification, "کپی کد $code", action("copy", 2, PendingIntent.FLAG_IMMUTABLE)) }
+        // «کپی کد» باید از یک اکتیویتی فوکوس‌شده انجام شود؛ در اندروید ۱۰+ کلیپ‌بورد
+        // از BroadcastReceiver قابل تغییر نیست. اکتیویتی شفاف کد را کپی می‌کند و بسته می‌شود.
+        Otp.find(body)?.let { code ->
+            val copyCode = PendingIntent.getActivity(
+                app, id * 4 + 2,
+                Intent(app, CopyCodeActivity::class.java)
+                    .putExtra("code", code).putExtra("body", body).putExtra("key", key)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            b.addAction(R.drawable.ic_notification, "کپی کد $code", copyCode)
+        }
 
         try { nm.notify(id, b.build()) } catch (_: SecurityException) {}
     }
@@ -86,6 +98,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val address = intent.getStringExtra("address").orEmpty()
         when (intent.action) {
             "copy" -> {
+                // فقط برای نوتیفیکیشن‌های قدیمی که هنوز از مسیر برودکست استفاده می‌کنند نگه داشته شده.
                 val code = Otp.find(intent.getStringExtra("body").orEmpty()) ?: return
                 val cm = context.getSystemService(ClipboardManager::class.java)
                 cm.setPrimaryClip(ClipData.newPlainText("code", code))
