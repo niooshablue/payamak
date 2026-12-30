@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,8 @@ fun SettingsScreen(onReports: () -> Unit, onBlocklist: () -> Unit) {
     val scope = rememberCoroutineScope()
     val def = rememberDefaultState()
     var section by rememberSaveable { mutableIntStateOf(-1) }
+    // کلید بازگشت گوشی: از زیرصفحه تنظیمات به فهرست اصلی تنظیمات برمی‌گردد.
+    BackHandler(enabled = section != -1) { section = -1 }
     var busy by remember { mutableStateOf(false) }
 
     fun toast(m: String) = Toast.makeText(ctx, m, Toast.LENGTH_LONG).show()

@@ -10,6 +10,7 @@ import android.os.Looper
 import android.provider.ContactsContract
 import android.telephony.SmsMessage
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -143,6 +144,11 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
     var confirmDelete by remember { mutableStateOf(false) }
     var pendingSend by remember { mutableStateOf<String?>(null) }
     var countdown by remember { mutableIntStateOf(5) }
+    // کلید بازگشت گوشی: اول از حالت جستجو خارج می‌شود، بعد به لیست برمی‌گردد.
+    BackHandler(enabled = searching) {
+        searching = false
+        vm.query.value = ""
+    }
 
     val newestId = if (items.itemCount > 0) items.peek(0)?.id else null
     val atBottom = listState.firstVisibleItemIndex == 0
