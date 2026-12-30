@@ -54,6 +54,10 @@ interface SmsDao {
     @Query("SELECT * FROM sms WHERE normalized = :key AND (body LIKE '%' || :q || '%' ESCAPE '\\' OR id IN (SELECT smsId FROM message_notes WHERE note LIKE '%' || :q || '%' ESCAPE '\\')) ORDER BY date DESC, id DESC")
     fun searchThread(key: String, q: String): PagingSource<Int, SmsEntity>
 
+    /** همه پیام‌های یک گفتگو به ترتیب زمانی (برای «کپی کل گفتگو»). */
+    @Query("SELECT * FROM sms WHERE normalized = :key AND isBlocked = 0 ORDER BY date ASC, id ASC")
+    suspend fun threadAll(key: String): List<SmsEntity>
+
     // --- نگه‌داری جدول خلاصه‌ی گفتگوها ---
     @Query("SELECT * FROM sms WHERE normalized = :k AND isBlocked = :b ORDER BY date DESC, id DESC LIMIT 1")
     suspend fun lastOf(k: String, b: Boolean): SmsEntity?

@@ -50,6 +50,16 @@
             </intent-filter>
         </activity>
 
+        <!-- کپی کد یک‌بارمصرف از نوتیفیکیشن (اکتیویتی شفاف؛ لازم است چون از
+             اندروید ۱۰ به بعد تغییر کلیپ‌بورد فقط با پنجره فوکوس‌شده ممکن است) -->
+        <activity
+            android:name=".ui.CopyCodeActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity="" />
+
         <!-- دریافت پیامک به‌عنوان برنامه‌ی پیش‌فرض -->
         <receiver
             android:name=".sms.SmsDeliverReceiver"

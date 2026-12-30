@@ -237,6 +237,24 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                                 app.scope.launch { Repo.whitelist(app, addr) }
                                 toast(ctx, "به لیست سفید اضافه شد؛ پیامک‌های جدید این شماره دریافت می‌شود")
                             })
+                            DropdownMenuItem(text = { Text("کپی کل گفتگو") }, onClick = {
+                                menu = false
+                                scope.launch {
+                                    val msgs = withContext(Dispatchers.IO) { app.db.smsDao().threadAll(key) }
+                                    if (msgs.isEmpty()) {
+                                        toast(ctx, "پیامی برای کپی وجود ندارد")
+                                        return@launch
+                                    }
+                                    val fmt = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault())
+                                    val sb = StringBuilder()
+                                    msgs.forEach { m ->
+                                        val who = if (m.type == SmsType.SENT) "من" else name
+                                        sb.append('[').append(fmt.format(Date(m.date))).append("] ")
+                                            .append(who).append(": ").append(m.body.trim()).append('\n')
+                                    }
+                                    copy(ctx, sb.toString().trim(), "کل گفتگو کپی شد (${msgs.size} پیام)")
+                                }
+                            })
                             DropdownMenuItem(text = { Text("حذف گفتگو") }, onClick = { menu = false; confirmDelete = true })
                         }
                     }
