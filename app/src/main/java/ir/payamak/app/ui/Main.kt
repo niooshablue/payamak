@@ -12,6 +12,7 @@ import android.provider.ContactsContract
 import android.provider.Settings
 import android.provider.Telephony
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -94,19 +95,33 @@ class MainActivity : ComponentActivity() {
         if (key != null) { LaunchTarget.flow.value = Target(key, i.getStringExtra("address").orEmpty(), ""); return }
         when (i.action) {
             Intent.ACTION_SENDTO, Intent.ACTION_VIEW -> {
-                val d = i.data ?: return
-                if (d.scheme !in listOf("sms", "smsto", "mms", "mmsto")) return
-                // برخی برنامه‌ها عدد را به‌صورت sms://num می‌فرستند؛ پسوند // را حذف می‌کنیم.
-                var ssp = d.schemeSpecificPart.orEmpty()
-                if (ssp.startsWith("//")) ssp = ssp.drop(2)
-                ssp = Uri.decode(ssp)
-                var num = ssp.substringBefore('?').substringBefore(',').trim()
-                if (num.isBlank()) num = d.path.orEmpty().trimStart('/')
-                val body = i.getStringExtra("sms_body")
-                    ?: i.getStringExtra(Intent.EXTRA_TEXT)
-                    ?: d.getQueryParameter("body").orEmpty()
-                // حتی اگر شماره خالی باشد، به صفحه ارسال پیام می‌رویم نه لیست اصلی.
-                LaunchTarget.flow.value = Target(Phone.normalize(num), num, body)
+                try {
+                    val d = i.data ?: return
+                    if (d.scheme !in listOf("sms", "smsto", "mms", "mmsto")) return
+                    // برخی برنامه‌ها عدد را به‌صورت sms://num می‌فرستند؛ پسوند // را حذف می‌کنیم.
+                    var ssp = d.schemeSpecificPart.orEmpty()
+                    if (ssp.startsWith("//")) ssp = ssp.drop(2)
+                    ssp = Uri.decode(ssp)
+                    var num = ssp.substringBefore('?').substringBefore(',').trim()
+                    if (num.isBlank()) num = d.path.orEmpty().trimStart('/')
+                    // توجه: Uri.getQueryParameter روی URIهای غیرسلسله‌مراتبی مثل sms:0912…
+                    // استثنای UnsupportedOperationException می‌دهد (علت کرش هنگام باز شدن
+                    // از مخاطبین)؛ پارامتر body را دستی از رشته URI می‌خوانیم.
+                    val body = i.getStringExtra("sms_body")
+                        ?: i.getStringExtra(Intent.EXTRA_TEXT)
+                        ?: run {
+                            val query = d.toString().substringAfter('?', "")
+                            query.split('&')
+                                .firstOrNull { it.startsWith("body=") }
+                                ?.let { Uri.decode(it.removePrefix("body=")) }
+                                .orEmpty()
+                        }
+                    // حتی اگر شماره خالی باشد، به صفحه ارسال پیام می‌رویم نه لیست اصلی.
+                    LaunchTarget.flow.value = Target(Phone.normalize(num), num, body)
+                } catch (e: Exception) {
+                    // هرگز به‌خاطر اینتنت مخاطبین کرش نکن؛ صفحه ارسال پیام خالی باز می‌شود.
+                    LaunchTarget.flow.value = Target("", "", "")
+                }
             }
             Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)?.let { LaunchTarget.flow.value = Target("", "", it) }
         }
@@ -264,6 +279,10 @@ fun MainScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch: () -> Un
     val unreadTotal by app.db.smsDao().totalUnread().collectAsState(initial = 0)
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showBlocklist by rememberSaveable { mutableStateOf(false) }
+    // کلید بازگشت گوشی: از زیرصفحه‌ها به لیست پیام‌ها برمی‌گردد؛ در لیست، برنامه بسته می‌شود.
+    BackHandler(enabled = showBlocklist || tab != 0) {
+        if (showBlocklist) showBlocklist = false else tab = 0
+    }
     val items = buildList {
         add(Triple("گفتگوها", Icons.Default.Forum, 0))
         if (settings.showScheduleNav) add(Triple("زمان‌بندی", Icons.Default.Schedule, 1))

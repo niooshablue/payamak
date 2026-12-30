@@ -1,5 +1,6 @@
 package ir.payamak.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -61,6 +62,8 @@ fun ConversationsScreen(vm: ListsVM, onOpen: (String, String) -> Unit, onSearch:
     var confirmBulkWhitelist by remember { mutableStateOf(false) }
     val selecting = selection.isNotEmpty()
     LaunchedEffect(tab) { selection = emptySet() }
+    // کلید بازگشت گوشی: اول حالت انتخاب چندتایی لغو می‌شود، بعد به سطح بالاتر می‌رود.
+    BackHandler(enabled = selecting) { selection = emptySet() }
     val scope = rememberCoroutineScope()
     val def = rememberDefaultState()
 

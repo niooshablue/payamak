@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
+}
+
+// امضای نسخه Release از فایل keystore.properties (در ریشه مخزن) خوانده می‌شود.
+// اگر فایل موجود نباشد، به کلید debug برمی‌گردیم تا بیلد CI نشکند.
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
 }
 
 android {
@@ -13,15 +22,30 @@ android {
         applicationId = "ir.payamak.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "2.4.0"
+        versionCode = 7
+        versionName = "2.4.1"
     }
 
+    signingConfigs {
+        create("release") {
+            if (keystorePropsFile.exists()) {
+                storeFile = rootProject.file(keystoreProps["storeFile"] as String)
+                storePassword = keystoreProps["storePassword"] as String
+                keyAlias = keystoreProps["keyAlias"] as String
+                keyPassword = keystoreProps["keyPassword"] as String
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
-            // برای نصب آسان، با کلید debug امضا می‌شود. برای انتشار واقعی کلید اختصاصی بسازید.
-            signingConfig = signingConfigs.getByName("debug")
+            if (keystorePropsFile.exists()) {
+                // کلید واقعی سازنده: علیرضا روحانی (alirezarouhani.ir)
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                // برای نصب آسان، با کلید debug امضا می‌شود. برای انتشار واقعی کلید اختصاصی بسازید.
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
     compileOptions {
