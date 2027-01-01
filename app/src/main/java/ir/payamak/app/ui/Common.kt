@@ -1,5 +1,7 @@
 package ir.payamak.app.ui
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -11,7 +13,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -21,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import ir.payamak.app.data.Status
 import ir.payamak.app.sms.ContactNames
 import ir.payamak.app.sms.SimInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 val NoInsets = WindowInsets(0, 0, 0, 0)
 
@@ -45,11 +52,37 @@ fun rememberContactName(address: String): String {
     return remember(address, v) { ContactNames.cached(address) ?: address }
 }
 
+/** بارگذاری تصویر مخاطب از کش ContactNames (به‌صورت غیرهمزمان). */
 @Composable
-fun Avatar(name: String, size: Dp = 46.dp) {
+fun rememberContactPhoto(address: String?): ImageBitmap? {
+    val ctx = LocalContext.current
+    val v = ContactNames.version.intValue
+    val uri = remember(address, v) { if (address.isNullOrBlank()) null else ContactNames.photo(address) }
+    if (uri == null) return null
+    return produceState<ImageBitmap?>(initialValue = null, uri) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                ctx.contentResolver.openInputStream(android.net.Uri.parse(uri))
+                    ?.use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+            } catch (_: Exception) { null }
+        }
+    }.value
+}
+
+@Composable
+fun Avatar(name: String, size: Dp = 46.dp, address: String? = null) {
+    val photo = rememberContactPhoto(address)
+    val shape = avatarShapeFor(LocalDesign.current)
+    if (photo != null) {
+        Image(
+            bitmap = photo, contentDescription = name,
+            modifier = Modifier.size(size).clip(shape), contentScale = ContentScale.Crop
+        )
+        return
+    }
     val palette = listOf(0xFF26A69A, 0xFF5C6BC0, 0xFFEF6C00, 0xFF8E24AA, 0xFF2E7D32, 0xFFC2185B, 0xFF0277BD)
     val c = Color(palette[(name.hashCode() and 0x7fffffff) % palette.size])
-    Box(Modifier.size(size).clip(avatarShapeFor(LocalDesign.current)).background(c), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(shape).background(c), contentAlignment = Alignment.Center) {
         val ch = name.firstOrNull { it.isLetter() }
         if (ch != null) Text(ch.uppercase(), color = Color.White, style = MaterialTheme.typography.titleMedium)
         else Icon(Icons.Default.Person, null, tint = Color.White)

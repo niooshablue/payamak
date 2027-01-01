@@ -202,7 +202,7 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                             colors = TextFieldDefaults.colors(focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent)
                         )
                     } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Avatar(name, 38.dp)
+                        Avatar(name, 38.dp, addr)
                         Column {
                             Text(name, maxLines = 1, style = MaterialTheme.typography.titleMedium)
                             if (name != addr) Text(addr, style = MaterialTheme.typography.labelSmall.phoneLtr(addr), color = MaterialTheme.colorScheme.outline)
@@ -286,6 +286,10 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                         val m = items[i] ?: return@items
                         val older = if (!searching && i + 1 < items.itemCount) items.peek(i + 1) else null
                         Column(Modifier.animateItem()) {
+                            // هدر تاریخ بالای اولین (قدیمی‌ترین) پیام همان روز نمایش داده می‌شود؛
+                            // در reverseLayout، ایندکس i+1 پیام قدیمی‌تر است و اگر روزش فرق کند،
+                            // این پیام اولین پیام روز خودش است.
+                            if (!searching && (older == null || Jalali.dayKey(older.date) != Jalali.dayKey(m.date))) DayHeader(m.date)
                             Bubble(
                                 m, sims, hl = if (searching) q else "", settings = settings,
                                 onLong = { actionMsg = m },
@@ -296,7 +300,6 @@ fun ChatScreen(key: String, address: String, initialBody: String, onBack: () -> 
                                     }
                                 }
                             )
-                            if (!searching && (older == null || Jalali.dayKey(older.date) != Jalali.dayKey(m.date))) DayHeader(m.date)
                         }
                     }
                 }

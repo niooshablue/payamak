@@ -333,7 +333,7 @@ fun ConversationItem(row: ConversationRow, unreadStyle: Boolean, onClick: () -> 
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (selecting) Checkbox(checked = isSelected, onCheckedChange = { onClick() })
-        Avatar(name, 52.dp)
+        Avatar(name, 52.dp, row.address)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (row.favorite) { Icon(Icons.Default.Star, null, Modifier.size(14.dp), tint = Color(0xFFF9A825)); Spacer(Modifier.width(4.dp)) }
