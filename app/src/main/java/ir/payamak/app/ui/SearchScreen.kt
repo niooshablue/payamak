@@ -94,7 +94,7 @@ fun SearchScreen(onBack: () -> Unit, onOpen: (String, String) -> Unit) {
                     val m = items[i] ?: return@items
                     val name = rememberContactName(m.address)
                     Row(Modifier.fillMaxWidth().clickable { onOpen(m.normalized, m.address) }.padding(16.dp, 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                        Avatar(name, 40.dp)
+                        Avatar(name, 40.dp, m.address)
                         Column(Modifier.weight(1f)) {
                             Row {
                                 Text(name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1)

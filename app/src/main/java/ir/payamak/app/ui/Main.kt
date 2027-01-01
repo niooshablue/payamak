@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // هدف‌های ورودی (SENDTO/SEND/کلید نوتیفیکیشن) همیشه پردازش می‌شوند؛
-        // پرچم «handled» جلوی پردازش مجدد در چرخش صفحه را می‌گیرد ولی اگر سیستم
+        // مقایسه نمونه اینتنت جلوی پردازش مجدد در چرخش صفحه را می‌گیرد ولی اگر سیستم
         // اینتنت را دوباره تحویل دهد (مرگ پروسه)، دوباره اعمال می‌شود.
         handle(intent)
         setContent { AppRoot() }
@@ -87,10 +87,14 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
+    private var lastHandled: Intent? = null
+
     private fun handle(i: Intent?) {
         i ?: return
-        if (i.getBooleanExtra("payamak_handled", false)) return
-        i.putExtra("payamak_handled", true)
+        // مقایسه نمونه اینتنت (به‌جای پرچم داخل اینتنت) تا در چرخش صفحه دوباره پردازش نشود
+        // ولی پس از مرگ پروسه/تحویل دوباره اینتنت، حتماً پردازش انجام شود.
+        if (i === lastHandled) return
+        lastHandled = i
         val key = i.getStringExtra("key")
         if (key != null) { LaunchTarget.flow.value = Target(key, i.getStringExtra("address").orEmpty(), ""); return }
         when (i.action) {
@@ -171,7 +175,9 @@ fun PermissionGate(content: @Composable () -> Unit) {
     if (granted) {
         val app = ctx.app
         LaunchedEffect(Unit) { ContactNames.load(ctx); app.sync.sync() }
-        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { app.scope.launch { ContactNames.load(ctx); app.sync.sync() } }
+        // بارگذاری اجباری مخاطبین در هر ON_RESUME: اگر نام یا تصویر مخاطبی در برنامه
+        // مخاطبین عوض شود، به محض بازگشت به پیامک اینجا به‌روز می‌شود.
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { app.scope.launch { ContactNames.load(ctx, force = true); app.sync.sync() } }
         DisposableEffect(Unit) {
             val obs = object : ContentObserver(Handler(Looper.getMainLooper())) {
                 override fun onChange(selfChange: Boolean) { app.scope.launch { app.sync.sync() } }
@@ -219,13 +225,18 @@ fun AppNav() {
         }
     }
 
-    val target by LaunchTarget.flow.collectAsState()
-    LaunchedEffect(target) {
-        target?.let {
-            if (it.key.isEmpty()) {
-                nav.navigate("new?num=${Uri.encode(it.address)}&body=${Uri.encode(it.body)}")
-            } else openChat(it.key, it.address, it.body)
+    // مصرف هدف ورودی با کالکتور مستقیم روی Flow: هر Target در هر لحظه‌ای که تنظیم
+    // شود (قبل یا بعد از اولین کامپوزیشن) قطعاً پردازش و ناوبری می‌شود؛ برخلاف
+    // collectAsState+LaunchedEffect که در شروع سرد از مخاطبین ممکن بود نادیده گرفته شود.
+    LaunchedEffect(Unit) {
+        LaunchTarget.flow.collect { t ->
+            if (t == null) return@collect
             LaunchTarget.flow.value = null
+            runCatching {
+                if (t.key.isEmpty()) {
+                    nav.navigate("new?num=${Uri.encode(t.address)}&body=${Uri.encode(t.body)}")
+                } else openChat(t.key, t.address, t.body)
+            }
         }
     }
 

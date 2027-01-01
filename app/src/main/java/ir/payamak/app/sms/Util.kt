@@ -109,39 +109,55 @@ object Jalali {
 /** همه‌ی مخاطبین یک‌بار در حافظه بارگذاری می‌شوند تا نمایش نام‌ها آنی باشد. */
 object ContactNames {
     private var map: Map<String, String> = emptyMap()
+    private var photos: Map<String, String> = emptyMap()
     private var loadedAt = 0L
     val version = androidx.compose.runtime.mutableIntStateOf(0)
 
     private fun key(a: String) = Fa.toLatin(a).filter { it.isDigit() }.takeLast(10)
 
     fun cached(a: String): String? {
-        version.intValue // برای به‌روزشدن خودکار رابط
+        version.intValue // برای به‌روزرسانی خودکار رابط
         if (map.isEmpty() || !Phone.isReplyable(a)) return null
         return map[key(a)]
+    }
+
+    /** آدرس تصویر بندانگشتی مخاطب (در صورت وجود). */
+    fun photo(a: String): String? {
+        version.intValue // برای به‌روزرسانی خودکار رابط
+        if (!Phone.isReplyable(a)) return null
+        return photos[key(a)]
     }
 
     /** بارگذاری مخاطبان؛ اگر تازه بارگذاری شده باشد دوباره کوئری نمی‌گیرد (سرعت باز شدن برنامه). */
     suspend fun load(ctx: Context, force: Boolean = false) {
         if (!ctx.has(Manifest.permission.READ_CONTACTS)) return
         if (!force && map.isNotEmpty() && System.currentTimeMillis() - loadedAt < 60_000L) return
-        val m = withContext(Dispatchers.IO) {
-            val r = HashMap<String, String>()
+        val pair = withContext(Dispatchers.IO) {
+            val m = HashMap<String, String>()
+            val ph = HashMap<String, String>()
             try {
                 ctx.contentResolver.query(
                     ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                    arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME),
+                    arrayOf(
+                        ContactsContract.CommonDataKinds.Phone.NUMBER,
+                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI
+                    ),
                     null, null, null
                 )?.use { c ->
                     while (c.moveToNext()) {
                         val n = c.getString(0) ?: continue
                         val name = c.getString(1) ?: continue
-                        r.putIfAbsent(key(n), name)
+                        m.putIfAbsent(key(n), name)
+                        val p = c.getString(2)
+                        if (!p.isNullOrBlank()) ph.putIfAbsent(key(n), p)
                     }
                 }
             } catch (_: Exception) {}
-            r
+            m to ph
         }
-        map = m
+        map = pair.first
+        photos = pair.second
         loadedAt = System.currentTimeMillis()
         version.intValue++
     }
